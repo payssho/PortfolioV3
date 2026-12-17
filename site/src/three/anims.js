@@ -38,7 +38,7 @@ const handlers = {
 };
 
 function glow(mats, k) {
-  for (const m of mats) if (m.userData.baseEmissive) m.emissiveIntensity = k;
+  for (const m of mats) if (m.emissive) m.emissiveIntensity = k;
 }
 
 /** Collecte les objets animés d'une scène et renvoie une fonction update(dt, t). */

@@ -35,10 +35,12 @@ export const TEXTS = {
     chargementInt: "On entre…",
     fiche: {
       retour: 'Retour à la visite', essayer: 'Essayer en direct', essayerProjet: 'Essayer le projet',
-      code: 'Code source', suivant: 'Projet suivant', competences: 'Compétences mises en œuvre',
+      code: 'Code source', suivant: 'Projet suivant', competences: 'Compétences mises en œuvre', tousProjets: 'Tous les projets',
       onglets: ['Démo live', 'Captures', 'Vidéo'],
     },
-    galerie: { cible: 'Dans le viseur', filtres: 'Filtres actifs', aucun: 'aucun' },
+    galerie: { projet: 'Projet', vide: 'Aucun projet', ouvrir: 'Ouvrir le projet', filtre: 'Filtre', tous: 'Tous', precedent: 'Projet précédent', suivant: 'Projet suivant' },
+    categories: { ia: 'IA & ML', data: 'Data', web: 'Web', erp: 'ERP', cloud: 'Cloud' },
+    lienBientot: 'Lien bientôt disponible (placeholder).',
     tuto: {
       passer: 'Passer', suivant: 'Suivant', fin: "C'est parti !",
       etapes: [
@@ -51,8 +53,8 @@ export const TEXTS = {
     },
     bienvenue: {
       dev: "Bienvenue dans l'immeuble ! Prends l'ascenseur pour l'open space : le PC lance une démo, l'écran long liste les projets.",
-      creatif: 'Bienvenue à la boutique ! Clique sur la porte pour entrer, puis explore les collections et l\u2019atelier.',
-      ia: "Salle de contrôle : les écrans projets défilent derrière la vitre. Utilise le pupitre pour filtrer et ouvrir la cible.",
+      creatif: 'Bienvenue à la boutique ! Clique sur la porte pour entrer. Les escaliers mènent à la mezzanine et à l\u2019atelier du sous-sol.',
+      ia: 'Salle de contrôle : fais passer les projets avec ◀ ▶, choisis un filtre, puis ouvre celui qui est dans le viseur.',
     },
   },
   en: {
@@ -90,10 +92,12 @@ export const TEXTS = {
     chargementInt: 'Stepping in…',
     fiche: {
       retour: 'Back to the tour', essayer: 'Try it live', essayerProjet: 'Try the project',
-      code: 'Source code', suivant: 'Next project', competences: 'Skills used',
+      code: 'Source code', suivant: 'Next project', competences: 'Skills used', tousProjets: 'All projects',
       onglets: ['Live demo', 'Screenshots', 'Video'],
     },
-    galerie: { cible: 'In the crosshair', filtres: 'Active filters', aucun: 'none' },
+    galerie: { projet: 'Project', vide: 'No project', ouvrir: 'Open project', filtre: 'Filter', tous: 'All', precedent: 'Previous project', suivant: 'Next project' },
+    categories: { ia: 'AI & ML', data: 'Data', web: 'Web', erp: 'ERP', cloud: 'Cloud' },
+    lienBientot: 'Link coming soon (placeholder).',
     tuto: {
       passer: 'Skip', suivant: 'Next', fin: "Let's go!",
       etapes: [
@@ -106,8 +110,8 @@ export const TEXTS = {
     },
     bienvenue: {
       dev: 'Welcome to the building! Take the elevator to the open space: the PC runs a demo, the long screen lists the projects.',
-      creatif: 'Welcome to the shop! Click the door to go in, then explore the collections and the workshop.',
-      ia: 'Control room: project screens scroll behind the glass. Use the console to filter and open the target.',
+      creatif: 'Welcome to the shop! Click the door to go in. The stairs lead to the mezzanine and the basement workshop.',
+      ia: 'Control room: browse the projects with ◀ ▶, pick a filter, then open the one in the crosshair.',
     },
   },
 };

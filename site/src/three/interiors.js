@@ -16,8 +16,8 @@ export const UNIVERS = {
     sky: 0xa9d6f2,
     vues: [
       { id: 'hall', pos: V(0.6, 1.75, 39.5), target: V(9, 1.4, 31) },
-      { id: 'openspace', pos: V(7, 1.75, -0.6), target: V(7, 1.2, -9) },
-      { id: 'formation', pos: V(19.1, 1.75, -0.6), target: V(19.1, 1.3, -7.5) },
+      { id: 'openspace', pos: V(4.4, 1.9, -0.6), target: V(8.5, 1.0, -7.5) },
+      { id: 'formation', pos: V(16.4, 1.75, -0.4), target: V(20, 1.3, -8) },
       { id: 'pause', pos: V(27.2, 1.75, -0.4), target: V(27.2, 1.1, -4.6), cachee: true },
       { id: 'plan', pos: V(13, 17, 15), target: V(14, 0, -6), plan: true },
     ],
@@ -49,12 +49,21 @@ export const UNIVERS = {
       { id: 'facade', pos: V(8, 2.2, 15), target: V(8, 4, 0) },
       { id: 'boutique', pos: V(8, 1.75, -0.7), target: V(8, 1.3, -9) },
       { id: 'dj', pos: V(12.8, 1.9, -7.2), target: V(12.8, 1, -12.5) },
-      { id: 'mezzanine', pos: V(10.2, 5, -8.2), target: V(15, 4.2, -12) },
+      { id: 'mezzanine', pos: V(5.6, 5.5, -8.4), target: V(12.5, 3.7, -12.4) },
       { id: 'atelier', pos: V(3.6, -1.9, -6.9), target: V(5.2, -2.8, -13) },
       { id: 'plan', pos: V(8, 18, 13), target: V(8, 0, -7), plan: true },
     ],
+    // Panneaux flottants qui montrent où mènent les escaliers (cliquables)
+    panneaux: [
+      { vers: 'atelier', pos: V(1.2, 2.9, -10.2), vues: ['boutique', 'dj'] },
+      { vers: 'mezzanine', pos: V(5.0, 2.7, -12.6), vues: ['boutique', 'dj'] },
+      { vers: 'boutique', pos: V(2.3, -1.4, -11.8), vues: ['atelier'] },
+      { vers: 'boutique', pos: V(7.8, 5.0, -12.6), vues: ['mezzanine'] },
+    ],
     interactifs: [
       { role: 'entree_boutique', action: { type: 'vue', id: 'boutique' } },
+      { match: 'Escalier_Mezzanine', action: { type: 'escalier', vers: 'mezzanine', retour: 'boutique' } },
+      { match: 'Escalier_SousSol', action: { type: 'escalier', vers: 'atelier', retour: 'boutique' } },
       { role: 'profil_creatif', action: { type: 'info', id: 'profil-creatif' } },
       { role: 'collection', action: { type: 'projet', id: 'creatif-1' } },
       { role: 'piece_phare', action: { type: 'projet', id: 'creatif-2' } },
@@ -73,7 +82,7 @@ export const UNIVERS = {
     vues: [
       { id: 'projets', pos: V(7, 1.9, -1.2), target: V(7, 2.2, -10.6) },
       { id: 'pupitre', pos: V(7, 1.6, -4.4), target: V(7, 1.0, -6.5) },
-      { id: 'parcours', pos: V(-8.4, 1.75, -0.9), target: V(-4.5, 1.6, -7.5) },
+      { id: 'parcours', pos: V(-2.0, 1.9, -2.2), target: V(-6.0, 1.7, -8.9) },
       { id: 'plan', pos: V(-9, 15, 9), target: V(3, 0, -9), plan: true },
     ],
     interactifs: [
@@ -81,7 +90,6 @@ export const UNIVERS = {
       { role: 'ouvrir_projet', action: { type: 'ouvrir_cible' } },
       { role: 'projet_suivant', action: { type: 'defiler', sens: 1 } },
       { role: 'projet_precedent', action: { type: 'defiler', sens: -1 } },
-      { role: 'filtre_toggle', action: { type: 'filtre' } },
       { role: 'filtre_competence', action: { type: 'filtre' } },
       { role: 'parcours_data', action: { type: 'info', id: 'parcours-data' } },
       { role: 'competences_data', action: { type: 'info', id: 'competences-data' } },
@@ -92,7 +100,11 @@ export const UNIVERS = {
 };
 
 // Catégories fictives des 6 écrans projets du data center (contenu rempli à la fin)
+export const CATEGORIES = ['ia', 'data', 'web', 'erp', 'cloud'];
 const CATEGORIES_ECRANS = { 1: ['ia'], 2: ['data'], 3: ['ia', 'web'], 4: ['data', 'cloud'], 5: ['erp', 'web'], 6: ['ia', 'data'] };
+const CIBLE_X = 7;      // x du viseur, au milieu de la vitre
+const PAS_ECRAN = 3.2;  // écart entre deux écrans sur le rail
+const HOVER = new THREE.Color(0x3a2a10);
 
 export class Interior {
   constructor(engine, key) {
@@ -109,13 +121,13 @@ export class Interior {
     this.fades = [];
     this.vue = null;
     this.hovered = null;
+    this.onChange = null; // prévenu quand l'état de la galerie change (HUD)
   }
 
   async load(onProgress) {
     let done = 0;
     const gltfs = await Promise.all(this.cfg.files.map((f) => loadGLB(f).then((g) => { onProgress?.(++done / this.cfg.files.length); return g; })));
     for (const g of gltfs) this.scene.add(g.scene);
-    this.animate = collectAnims(this.scene);
     this.scene.traverse((o) => {
       if (o.userData?.fade === 'vue_plan') this.fades.push(o);
       const rule = this.cfg.interactifs.find((r) => (r.role && o.userData?.role === r.role) || (r.match && o.name.startsWith(r.match)));
@@ -124,7 +136,19 @@ export class Interior {
         this.clickables.push(o);
       }
     });
+    // Chaque objet cliquable reçoit ses propres matériaux (le survol ne doit pas toucher les objets voisins
+    // qui partagent le même matériau), et on mémorise sa lueur d'origine sur le mesh lui-même.
+    for (const c of this.clickables) {
+      c.traverse((m) => {
+        if (!m.isMesh) return;
+        m.material = m.material.clone();
+        m.userData.emissive0 = m.material.emissive.clone();
+        m.userData.intensite0 = m.material.emissiveIntensity;
+      });
+    }
+    this.animate = collectAnims(this.scene);
     if (this.key === 'ia') this.setupGalerie();
+    this.creerPanneaux();
     if (this.key === 'creatif') {
       this.ext = gltfs[0].scene;
       // Trottoir devant la boutique (le GLB extérieur n'a pas de sol)
@@ -135,56 +159,178 @@ export class Interior {
     }
   }
 
-  // ---- Data center : galerie de tir des écrans projets ----
+  // ---- Data center : rail des écrans projets, piloté au pupitre ----
   setupGalerie() {
     this.ecrans = [];
-    this.scene.traverse((o) => { if (o.userData?.role === 'ecran_projet') this.ecrans.push(o); });
-    this.ecrans.sort((a, b) => a.userData.projet - b.userData.projet);
-    this.galerie = { offset: 0, vitesse: 0.35, pause: 0, filtres: new Set() };
-    this.ecranBase = this.ecrans.map((e) => e.position.x);
+    this.filtresEcrans = [];
     this.interrupteurs = [];
-    this.scene.traverse((o) => { if (o.userData?.role === 'filtre_toggle') this.interrupteurs.push(o); });
+    this.scene.traverse((o) => {
+      const r = o.userData?.role;
+      if (r === 'ecran_projet') this.ecrans.push(o);
+      if (r === 'filtre_competence') this.filtresEcrans.push(o);
+      if (r === 'filtre_toggle') this.interrupteurs.push(o);
+    });
+    this.ecrans.sort((a, b) => a.userData.projet - b.userData.projet);
+    // Les écrans ne défilent plus tout seuls : le visiteur les fait passer avec le pupitre.
+    this.galerie = { filtre: null, cible: this.ecrans[3] || this.ecrans[0] };
+    this.creerEcranCible();
+    this.majGalerie();
   }
 
-  /** Écran actuellement dans le viseur (x = 7). */
-  ecranCible() {
-    let best = null, bd = Infinity;
-    for (const e of this.ecrans) {
-      if (!e.visible || e.userData.masque) continue;
-      const d = Math.abs(e.position.x - 7);
-      if (d < bd) { bd = d; best = e; }
-    }
-    return bd < 1.6 ? best : null;
+  /** Écrans qui correspondent au filtre choisi, dans l'ordre du rail. */
+  ecransVisibles() {
+    const f = this.galerie.filtre;
+    return this.ecrans.filter((e) => !f || (CATEGORIES_ECRANS[e.userData.projet] || []).includes(f));
+  }
+
+  ecranCible() { return this.galerie?.cible || null; }
+
+  /** Position de l'écran dans la liste filtrée (1-based) et nombre d'écrans visibles. */
+  rangCible() {
+    const v = this.ecransVisibles();
+    return { n: v.indexOf(this.galerie.cible) + 1, total: v.length };
   }
 
   defiler(sens) {
-    this.galerie.offset -= sens * 3.2;
-    this.galerie.pause = 2.5;
+    const v = this.ecransVisibles();
+    if (!v.length) return;
+    const i = Math.max(0, v.indexOf(this.galerie.cible));
+    this.galerie.cible = v[(i + sens + v.length) % v.length];
+    this.majGalerie();
   }
 
-  toggleFiltre(cat) {
-    const f = this.galerie.filtres;
-    f.has(cat) ? f.delete(cat) : f.add(cat);
+  /** Un seul filtre à la fois ; re-choisir le filtre actif remet tous les projets. */
+  choisirFiltre(cat) {
+    return this.setFiltre(cat && this.galerie.filtre !== cat ? cat : null);
+  }
+
+  setFiltre(cat) {
+    this.galerie.filtre = cat || null;
+    const v = this.ecransVisibles();
+    if (!v.includes(this.galerie.cible)) this.galerie.cible = v[0] || null;
+    this.majGalerie();
+    return this.galerie.filtre;
+  }
+
+  majGalerie() {
+    const g = this.galerie;
+    const v = this.ecransVisibles();
+    const ic = Math.max(0, v.indexOf(g.cible));
+    const k = v.length;
     for (const e of this.ecrans) {
-      const cats = CATEGORIES_ECRANS[e.userData.projet] || [];
-      e.userData.masque = f.size > 0 && !cats.some((c) => f.has(c));
-      e.traverse((m) => { if (m.isMesh) { m.material.transparent = true; m.material.opacity = e.userData.masque ? 0.15 : 1; } });
+      const j = v.indexOf(e);
+      e.visible = j >= 0;
+      if (j < 0) continue;
+      // place relative à la cible, repliée pour garder la cible au centre de la vitre
+      let slot = j - ic;
+      const bas = -Math.floor(k / 2);
+      slot = ((slot - bas) % k + k) % k + bas;
+      e.userData.xVise = CIBLE_X + slot * PAS_ECRAN;
+      this.eclairer(e, e === g.cible ? 1 : 0.45);
     }
-    for (const s of this.interrupteurs) {
-      if (s.userData.categorie === cat) s.rotation.x = f.has(cat) ? -0.5 : 0;
+    // écrans de filtre : celui choisi brille, les autres s'éteignent un peu
+    for (const s of this.filtresEcrans) this.eclairer(s, !g.filtre || s.userData.categorie === g.filtre ? 1 : 0.3);
+    for (const s of this.interrupteurs) s.rotation.x = s.userData.categorie === g.filtre ? -0.5 : 0;
+    this.dessinerEcranCible();
+    this.onChange?.();
+  }
+
+  eclairer(obj, k) {
+    obj.traverse((m) => { if (m.isMesh && m.userData.intensite0 !== undefined) m.material.emissiveIntensity = m.userData.intensite0 * k; });
+  }
+
+  /** L'écran « Cible » du pupitre devient un vrai écran : projet visé, rang et filtre. */
+  creerEcranCible() {
+    let ecran = null;
+    this.scene.traverse((o) => { if (!ecran && o.name.startsWith('Ecran_Cible') && o.isMesh && o.material.emissiveMap) ecran = o; });
+    if (!ecran) return;
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 340;
+    const tex = new THREE.CanvasTexture(c);
+    tex.flipY = false;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    // l'écran utilise la case en bas à droite de l'atlas (u 0,5→1, v 0,67→1) : on étire la toile sur cette case
+    tex.repeat.set(2, 3);
+    tex.offset.set(-1, -2);
+    ecran.material = ecran.material.clone();
+    ecran.material.map = tex;
+    ecran.material.emissiveMap = tex;
+    ecran.material.color.set(0x000000);
+    ecran.material.emissive.set(0xffffff);
+    ecran.material.emissiveIntensity = 1;
+    this.toileCible = { c, tex };
+  }
+
+  dessinerEcranCible() {
+    if (!this.toileCible) return;
+    const { c, tex } = this.toileCible;
+    const x = c.getContext('2d');
+    const { n, total } = this.rangCible();
+    const p = this.galerie.cible?.userData.projet;
+    x.fillStyle = '#0f1a2b'; x.fillRect(0, 0, c.width, c.height);
+    x.strokeStyle = '#26364d'; x.lineWidth = 4; x.strokeRect(10, 10, c.width - 20, c.height - 20);
+    x.fillStyle = '#8fa3b8'; x.font = '600 22px "JetBrains Mono", ui-monospace, monospace';
+    x.fillText(this.galerie.filtre ? 'CIBLE · ' + this.galerie.filtre.toUpperCase() : 'CIBLE · TOUS', 32, 52);
+    x.fillStyle = '#eef4fb'; x.font = '700 46px "Space Grotesk", system-ui, sans-serif';
+    x.fillText(p ? 'PROJET ' + String(p).padStart(2, '0') : '—', 32, 118);
+    x.fillStyle = '#48d8e8'; x.font = '700 64px "JetBrains Mono", ui-monospace, monospace';
+    x.fillText(total ? `${String(n).padStart(2, '0')} / ${String(total).padStart(2, '0')}` : '00 / 00', 32, 205);
+    const w = (c.width - 64 - (total - 1) * 8) / Math.max(1, total);
+    for (let i = 0; i < total; i++) {
+      x.fillStyle = i < n ? '#48d8e8' : '#1d2a3d';
+      x.fillRect(32 + i * (w + 8), 240, w, 60);
     }
-    return [...f];
+    tex.needsUpdate = true;
   }
 
   updateGalerie(dt) {
-    const g = this.galerie;
-    if (g.pause > 0) g.pause -= dt; else g.offset += g.vitesse * dt;
-    const span = 3.2 * this.ecrans.length; // la boucle fait 19,2 m
-    this.ecrans.forEach((e, i) => {
-      let x = this.ecranBase[i] + g.offset;
-      x = ((x + 4.2) % span + span) % span - 4.2; // boucle de -4.2 à 15
-      e.position.x += (x - e.position.x) * (Math.abs(x - e.position.x) > 5 ? 1 : Math.min(1, dt * 6));
+    for (const e of this.ecrans) {
+      if (!e.visible || e.userData.xVise === undefined) continue;
+      const dx = e.userData.xVise - e.position.x;
+      // un écran qui fait le tour du rail saute directement à sa place
+      e.position.x += Math.abs(dx) > PAS_ECRAN * 1.6 ? dx : dx * Math.min(1, dt * 7);
+    }
+  }
+
+  // ---- Panneaux de direction (sprites) ----
+  creerPanneaux() {
+    this.panneaux = (this.cfg.panneaux || []).map((p) => {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 160;
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, sizeAttenuation: false }));
+      sp.renderOrder = 10;
+      sp.position.copy(p.pos);
+      sp.scale.set(0.19, 0.06, 1); // taille fixe à l'écran, quelle que soit la distance
+      sp.userData = { action: { type: 'vue', id: p.vers }, panneau: p, toile: c, tex, base: sp.scale.clone() };
+      this.scene.add(sp);
+      this.clickables.push(sp);
+      return sp;
     });
+    this.majPanneaux();
+  }
+
+  /** Redessine les panneaux (langue) et n'affiche que ceux utiles depuis la vue courante. */
+  majPanneaux() {
+    for (const sp of this.panneaux || []) {
+      const { panneau: p, toile: c, tex } = sp.userData;
+      sp.visible = !!this.vue && p.vues.includes(this.vue.id);
+      const niveau = (v) => ({ atelier: -1, mezzanine: 1 }[v] || 0);
+      const fleche = niveau(p.vers) > niveau(this.vue?.id) ? '↑' : '↓';
+      const x = c.getContext('2d');
+      x.clearRect(0, 0, c.width, c.height);
+      x.fillStyle = '#1E2A33';
+      x.beginPath(); x.roundRect(8, 14, c.width - 16, c.height - 22, 60); x.fill();
+      x.fillStyle = '#FFF8EC';
+      x.beginPath(); x.roundRect(6, 6, c.width - 16, c.height - 22, 60); x.fill();
+      x.lineWidth = 8; x.strokeStyle = '#1E2A33'; x.stroke();
+      x.fillStyle = '#1E2A33';
+      x.font = '700 64px "Fredoka Variable", system-ui, sans-serif';
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText(`${fleche} ${this.libelle ? this.libelle(p.vers) : p.vers}`, c.width / 2 - 4, c.height / 2 - 6);
+      tex.needsUpdate = true;
+    }
   }
 
   // ---- Points de vue ----
@@ -208,6 +354,8 @@ export class Interior {
     const az = Math.atan2(dir.x, dir.z);
     c.minAzimuthAngle = az - (v.plan ? 1.2 : 0.9);
     c.maxAzimuthAngle = az + (v.plan ? 1.2 : 0.9);
+    this.majPanneaux();
+    this.onChange?.();
     if (instant) this.engine.jumpTo(v.pos, v.target);
     else return this.engine.flyTo(v.pos, v.target, 1.3);
   }
@@ -225,7 +373,7 @@ export class Interior {
   }
 
   pick(raycaster) {
-    const hit = raycaster.intersectObjects(this.clickables, true)[0];
+    const hit = raycaster.intersectObjects(this.clickables.filter((o) => o.visible), true)[0];
     if (!hit) return null;
     let o = hit.object;
     while (o && !o.userData.action) o = o.parent;
@@ -235,14 +383,15 @@ export class Interior {
   setHover(o) {
     if (this.hovered === o) return;
     const paint = (obj, on) => obj?.traverse((m) => {
-      if (!m.isMesh) return;
-      if (on && !m.userData.ownMat) { m.material = m.material.clone(); m.userData.ownMat = true; }
-      m.material.emissive?.copy(m.material.userData.baseEmissive || new THREE.Color(0));
-      if (on) m.material.emissive.add(new THREE.Color(0x3a2a10));
+      if (!m.isMesh || !m.userData.emissive0) return;
+      m.material.emissive.copy(m.userData.emissive0);
+      if (on) m.material.emissive.add(HOVER);
     });
     paint(this.hovered, false);
+    if (this.hovered?.isSprite) this.hovered.scale.copy(this.hovered.userData.base);
     this.hovered = o;
     paint(o, true);
+    if (o?.isSprite) o.scale.copy(o.userData.base).multiplyScalar(1.12);
   }
 
   update(dt, t) {

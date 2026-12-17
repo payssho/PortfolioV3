@@ -4,7 +4,7 @@ import './style.css';
 import * as THREE from 'three';
 import { Engine } from './three/engine.js';
 import { City } from './three/city.js';
-import { Interior, UNIVERS } from './three/interiors.js';
+import { Interior, UNIVERS, CATEGORIES } from './three/interiors.js';
 import { Panda } from './three/panda.js';
 import { TEXTS, INFOS, PROJETS } from './i18n.js';
 import { repondre } from './chat.js';
@@ -45,7 +45,8 @@ function appliquerLangue() {
   $('.aide-clavier kbd:nth-of-type(3)').textContent = etat.lang === 'fr' ? 'Entrée' : 'Enter';
   if (etat.mode === 'ville' && typeof tutoEtape !== 'undefined' && tutoEtape >= 0) etapeTuto();
   else if (etat.mode === 'ville') direBulle(estMobile() ? T().pandaMobile : T().pandaAccueil, T().suggestions);
-  else { construireVues(); if (etat.mode === 'ia') majHudGalerie(); }
+  else { construireVues(); majHudGalerie(); }
+  for (const p of Object.values(etat.interieurs)) p.then((i) => i.majPanneaux());
 }
 $$('[data-lang]').forEach((b) => b.addEventListener('click', () => {
   etat.lang = b.dataset.lang; localStorage.setItem('lang', etat.lang); appliquerLangue();
@@ -128,9 +129,17 @@ addEventListener('keydown', (e) => {
     if (!$('#fiche').hidden) return fermerFiche();
     if (!$('#chat').hidden) return fermerChat();
     if (!$('#contact').hidden) return basculerContact(false);
+    const choix = $('#choix-filtre');
+    if (choix && !choix.hidden) { choix.hidden = true; return $('#hud-galerie .filtre-btn')?.focus(); }
     if (etat.mode !== 'ville') return retourVille();
   }
-  if (etat.mode !== 'ville' || e.target.matches('input')) return;
+  if (e.target.matches('input')) return;
+  if (etat.mode === 'ia' && hudVisible() && $('#fiche').hidden && $('#chat').hidden) {
+    const int = interieurCourant();
+    if (int && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); int.defiler(e.key === 'ArrowRight' ? 1 : -1); return; }
+    if (int && e.key === 'Enter' && !e.target.closest('button')) { e.preventDefault(); agir({ type: 'ouvrir_cible' }, null, int); return; }
+  }
+  if (etat.mode !== 'ville') return;
   if (['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
     e.preventDefault();
     finirTuto('tuto-univers', '#tuto-univers');
@@ -158,8 +167,8 @@ async function entrer(key) {
   document.body.dataset.mode = key;
   construireVues();
   $('#visite').hidden = false;
-  $('#hud-galerie').hidden = key !== 'ia';
-  if (key === 'ia') majHudGalerie();
+  if (key === 'ia') int.onChange = majHudGalerie;
+  majHudGalerie();
   panda.play('Salut', { once: true });
   panda.lookTowards(0);
   bulleTemporaire(T().bienvenue[key]);
@@ -170,6 +179,8 @@ async function entrer(key) {
 function chargerInterieur(key) {
   if (!etat.interieurs[key]) {
     const int = new Interior(engine, key);
+    int.libelle = (id) => T().vues[id];
+    if (key === 'ia') int.onChange = () => majHudGalerie();
     etat.interieurs[key] = int.load().then(() => int);
   }
   return etat.interieurs[key];
@@ -261,10 +272,19 @@ function libelleAction(o) {
     case 'liste': return fr ? 'Tous les projets' : 'All projects';
     case 'info': return INFOS[etat.lang][a.id]?.[0] ?? '…';
     case 'vue': return '→ ' + T().vues[a.id];
+    case 'escalier': {
+      const int = interieurCourant();
+      const dest = int?.vue?.id === a.vers ? a.retour : a.vers;
+      const niveau = (v) => ({ atelier: -1, mezzanine: 1 }[v] || 0);
+      return (niveau(dest) > niveau(int?.vue?.id) ? '↑ ' : '↓ ') + T().vues[dest];
+    }
     case 'cv': return 'CV';
     case 'contact': return T().contact;
     case 'defiler': return a.sens > 0 ? (fr ? 'Projet suivant' : 'Next project') : (fr ? 'Projet précédent' : 'Previous project');
-    case 'filtre': return (fr ? 'Filtre : ' : 'Filter: ') + o.userData.categorie?.toUpperCase();
+    case 'filtre': {
+      const actif = interieurCourant()?.galerie?.filtre === o.userData.categorie;
+      return actif ? (fr ? 'Retirer le filtre' : 'Clear filter') : (fr ? 'Filtrer : ' : 'Filter: ') + T().categories[o.userData.categorie];
+    }
     default: return o.name;
   }
 }
@@ -275,28 +295,60 @@ function agir(a, o, int) {
     case 'projet': return ouvrirProjet(a.id);
     case 'ecran_projet': return ouvrirProjet('ia-' + o.userData.projet);
     case 'ouvrir_cible': { const c = int.ecranCible(); return c ? ouvrirProjet('ia-' + c.userData.projet) : toast(etat.lang === 'fr' ? 'Aucun écran dans le viseur' : 'No screen in the crosshair'); }
-    case 'liste': return ouvrirProjet(PROJETS.find((p) => p.univers === a.univers).id);
+    case 'liste': return ouvrirListe(a.univers);
     case 'info': return ouvrirInfo(a.id);
     case 'vue': int.goTo(a.id); return majVues(a.id);
+    case 'escalier': { const dest = int.vue?.id === a.vers ? a.retour : a.vers; int.goTo(dest); return majVues(dest); }
     case 'cv': return toast(T().cvBientot);
     case 'contact': return basculerContact(true);
-    case 'defiler': int.defiler(a.sens); return majHudGalerie();
-    case 'filtre': int.toggleFiltre(o.userData.categorie); return majHudGalerie();
+    case 'defiler': return int.defiler(a.sens);
+    case 'filtre': return int.choisirFiltre(o.userData.categorie);
   }
 }
 
-// HUD de la galerie de tir (data center)
+// HUD du data center : projet visé, flèches, ouverture et écran de choix du filtre.
+// Il n'apparaît que face aux écrans (vues « Projets » et « Pupitre »).
+function hudVisible() {
+  const int = interieurCourant();
+  return etat.mode === 'ia' && !!int?.galerie && ['projets', 'pupitre'].includes(int.vue?.id);
+}
 function majHudGalerie() {
-  const int = etat.interieurs.ia;
-  int.then((i) => {
-    if (!i.galerie) return;
-    const hud = $('#hud-galerie');
-    const g = T().galerie;
-    const f = [...i.galerie.filtres];
-    hud.innerHTML = `<button type="button" data-d="-1" aria-label="◀">◀</button><span>${g.filtres} : <b>${f.length ? f.join(', ').toUpperCase() : g.aucun}</b></span><button type="button" class="go">${etat.lang === 'fr' ? 'Ouvrir la cible' : 'Open target'}</button><button type="button" data-d="1" aria-label="▶">▶</button>`;
-    hud.querySelectorAll('[data-d]').forEach((b) => b.addEventListener('click', () => i.defiler(+b.dataset.d)));
-    hud.querySelector('.go').addEventListener('click', () => agir({ type: 'ouvrir_cible' }, null, i));
+  const hud = $('#hud-galerie');
+  const int = interieurCourant();
+  if (!hudVisible()) { hud.hidden = true; return; }
+  const fr = etat.lang === 'fr';
+  const g = T().galerie;
+  const { n, total } = int.rangCible();
+  const f = int.galerie.filtre;
+  const ouvert = hud.querySelector('.choix-filtre') && !hud.querySelector('.choix-filtre').hidden;
+  hud.hidden = false;
+  // on garde le focus clavier sur le même bouton après la mise à jour
+  const focusSel = hud.contains(document.activeElement) ? (document.activeElement.dataset.d ? `[data-d="${document.activeElement.dataset.d}"]` : document.activeElement.classList.contains('go') ? '.go' : '.filtre-btn') : null;
+  hud.innerHTML = `
+    <button type="button" class="rond" data-d="-1" aria-label="${g.precedent}">◀</button>
+    <span class="hud-cible">${total ? `${g.projet} <b>${n}</b> / ${total}` : g.vide}</span>
+    <button type="button" class="rond" data-d="1" aria-label="${g.suivant}">▶</button>
+    <button type="button" class="bouton bouton-primaire petit go"${total ? '' : ' disabled'}>${g.ouvrir}</button>
+    <button type="button" class="bouton bouton-secondaire petit filtre-btn" aria-expanded="${ouvert}" aria-controls="choix-filtre">${g.filtre} : <b>${f ? T().categories[f] : g.tous}</b> ▾</button>
+    <div id="choix-filtre" class="choix-filtre" role="listbox" aria-label="${g.filtre}"${ouvert ? '' : ' hidden'}>
+      <button type="button" role="option" data-f="" aria-selected="${!f}">${g.tous}</button>
+      ${CATEGORIES.map((c) => `<button type="button" role="option" data-f="${c}" aria-selected="${f === c}" class="cat-${c}">${T().categories[c]}</button>`).join('')}
+    </div>
+    <small class="hud-aide">${fr ? '← → pour défiler · Entrée pour ouvrir' : '← → to browse · Enter to open'}</small>`;
+  if (focusSel) hud.querySelector(focusSel)?.focus();
+  hud.querySelectorAll('[data-d]').forEach((b) => b.addEventListener('click', () => int.defiler(+b.dataset.d)));
+  hud.querySelector('.go').addEventListener('click', () => agir({ type: 'ouvrir_cible' }, null, int));
+  hud.querySelector('.filtre-btn').addEventListener('click', (e) => {
+    const c = hud.querySelector('.choix-filtre');
+    c.hidden = !c.hidden;
+    e.currentTarget.setAttribute('aria-expanded', String(!c.hidden));
+    if (!c.hidden) c.querySelector('[aria-selected="true"]')?.focus();
   });
+  hud.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => {
+    hud.querySelector('.choix-filtre').hidden = true;
+    int.setFiltre(b.dataset.f || null);
+    hud.querySelector('.filtre-btn')?.focus();
+  }));
 }
 
 // ---------- fiche projet / info ----------
@@ -327,6 +379,16 @@ function ouvrirProjet(id) {
       <button class="lien" type="button" data-suivant="${suivant.id}">${t.suivant} →</button>
     </footer>`;
   montrerFiche();
+}
+function ouvrirListe(univers) {
+  const t = T().fiche;
+  const fiche = $('#fiche');
+  const liste = PROJETS.filter((p) => p.univers === univers);
+  fiche.innerHTML = `
+    <header class="panneau-tete"><h2 id="fiche-titre">${t.tousProjets} · ${T().univers[univers]}</h2><button class="rond" type="button" data-fermer aria-label="${T().fermer}">✕</button></header>
+    <ul class="fiche-corps liste-projets">${liste.map((p) => `<li><button type="button" data-projet="${p.id}"><b>${p.titre}</b><span>${p.annee} · ${p.tags.join(', ')}</span><span class="fleche" aria-hidden="true">→</span></button></li>`).join('')}</ul>`;
+  montrerFiche();
+  fiche.querySelectorAll('[data-projet]').forEach((b) => b.addEventListener('click', () => ouvrirProjet(b.dataset.projet)));
 }
 function ouvrirInfo(id) {
   const [titre, texte] = INFOS[etat.lang][id] || ['…', ''];
@@ -367,6 +429,7 @@ $$('.copier').forEach((b) => b.addEventListener('click', async () => {
   toast(T().copie);
 }));
 $('#cv-btn').addEventListener('click', () => toast(T().cvBientot));
+$$('a[href="#"]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); toast(T().lienBientot); }));
 $('#logo').addEventListener('click', () => toast(T().cvBientot)); // le CV PDF arrivera plus tard
 
 // ---------- chat ----------

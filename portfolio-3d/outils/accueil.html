@@ -1,0 +1,23 @@
+<!doctype html><html><body style="margin:0">
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+const W=1600,H=900;const r=new THREE.WebGLRenderer({antialias:true});r.setSize(W,H);r.outputColorSpace=THREE.SRGBColorSpace;document.body.appendChild(r.domElement);
+const s=new THREE.Scene();s.background=new THREE.Color(0xa9d6f2);s.fog=new THREE.Fog(0xcfe6f5,250,900);
+const c=new THREE.PerspectiveCamera(57.4,W/H,1,2000);c.position.set(-1,48,70);c.lookAt(3,0,-40);
+s.add(new THREE.HemisphereLight(0xffffff,0xe8d2bc,1.2));s.add(new THREE.AmbientLight(0xffffff,0.6));const d=new THREE.DirectionalLight(0xfff0dd,2.2);d.position.set(-60,120,60);s.add(d);
+const gm=new THREE.DataTexture(new Uint8Array([90,90,90,255,175,175,175,255,255,255,255,255]),3,1);gm.minFilter=gm.magFilter=THREE.NearestFilter;gm.needsUpdate=true;
+const l=new GLTFLoader();l.setMeshoptDecoder(MeshoptDecoder);
+const load=f=>new Promise((res,rej)=>l.load(f,res,undefined,rej));
+const stats={};let tris=0;
+Promise.all(['accueil_batiments.web.glb','accueil_decor.web.glb','accueil_anime.web.glb','accueil_passants.web.glb'].map(load)).then(gs=>{
+ gs.forEach((g,i)=>{let n=0;g.scene.traverse(o=>{if(o.isMesh){n++;const m=o.material;
+   tris+=(o.geometry.index?o.geometry.index.count:o.geometry.attributes.position.count)/3;
+   o.material=new THREE.MeshToonMaterial({color:m.color,map:m.map||null,emissive:m.emissive,emissiveIntensity:m.emissiveIntensity||1,side:THREE.DoubleSide,gradientMap:gm});}});
+   stats[i]=n;s.add(g.scene);});
+ const named=[];gs[2].scene.traverse(o=>{if(o.userData&&o.userData.anim)named.push(o.name+':'+o.userData.anim)});
+ r.render(s,c);window.__done={stats,tris,named,calls:r.info.render.calls};
+}).catch(e=>window.__done={err:String(e)});
+</script></body></html>

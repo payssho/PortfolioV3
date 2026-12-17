@@ -1,0 +1,16 @@
+<!doctype html><html><body style="margin:0;background:#bfe3f5">
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+const r=new THREE.WebGLRenderer({antialias:true});r.setSize(900,600);document.body.appendChild(r.domElement);
+const s=new THREE.Scene();s.background=new THREE.Color(0xbfe3f5);
+const c=new THREE.PerspectiveCamera(40,1.5,0.1,100);
+s.add(new THREE.HemisphereLight(0xffffff,0x88aacc,1.2));const d=new THREE.DirectionalLight(0xfff0dd,2);d.position.set(3,5,4);s.add(d);
+const l=new GLTFLoader();l.setMeshoptDecoder(MeshoptDecoder);
+l.load('model.glb',g=>{const names=[];g.scene.traverse(o=>{if(o.isMesh){names.push(o.name);const m=o.material;o.material=new THREE.MeshToonMaterial({color:m.color});}});
+s.add(g.scene);const b=new THREE.Box3().setFromObject(g.scene),ctr=b.getCenter(new THREE.Vector3()),sz=b.getSize(new THREE.Vector3()).length();
+c.position.copy(ctr).add(new THREE.Vector3(sz*0.7,sz*0.6,sz*0.9));c.lookAt(ctr);r.render(s,c);
+window.__done={names,box:[b.min.toArray(),b.max.toArray()]};},undefined,e=>window.__done={err:String(e)});
+</script></body></html>

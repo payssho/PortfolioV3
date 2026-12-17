@@ -64,6 +64,8 @@ export function creerLecteur(el, hauteur) {
 }
 
 export async function lire() { (await controleur)?.resume(); }
+export async function basculer() { (await controleur)?.togglePlay(); }
+export const lecteurCree = () => !!controleur;
 export async function pause() {
   if (!controleur) return;
   try { (await controleur).pause(); } catch { /* lecteur indisponible */ }

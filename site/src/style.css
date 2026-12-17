@@ -289,3 +289,10 @@ body.mobile .bulle.tuto { max-width: 230px; }
   body.fiche-ouverte .lecteur, body.chat-ouvert .lecteur { display: none; }
   body:has(#lecteur:not([hidden]):not(.reduit)) .panda-zone { bottom: 150px; }
 }
+/* lecteur accroché au mur derrière le DJ (ordinateur) : la carte devient une petite barre de contrôle */
+.lecteur.mural { width: auto; }
+.lecteur.mural .lecteur-tete { border-bottom: 0; }
+.lecteur.mural .lecteur-corps, .lecteur.mural #lecteur-reduire { display: none; }
+.calque-mural { position: fixed !important; inset: 0; z-index: 1; pointer-events: none; }
+.mur-spotify { pointer-events: auto; background: #121212; border-radius: 10px; overflow: hidden; }
+.mur-spotify iframe { display: block; width: 100%; height: 100%; border: 0; }

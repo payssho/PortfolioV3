@@ -64,7 +64,7 @@ export const TEXTS = {
     },
     bienvenue: {
       dev: "Bienvenue dans l'immeuble ! Prends l'ascenseur pour l'open space : le PC lance une démo, l'écran long liste les projets.",
-      creatif: 'Bienvenue à la boutique ! Clique sur la porte pour entrer. Les escaliers mènent à la mezzanine et à l\u2019atelier, et les platines du DJ lancent la playlist.',
+      creatif: 'Bienvenue à la boutique ! Les escaliers mènent à la mezzanine et à l\u2019atelier, et les platines du DJ lancent la playlist.',
       ia: 'Salle de contrôle : fais passer les projets avec ◀ ▶, choisis un filtre, puis ouvre celui qui est dans le viseur.',
     },
   },
@@ -132,7 +132,7 @@ export const TEXTS = {
     },
     bienvenue: {
       dev: 'Welcome to the building! Take the elevator to the open space: the PC runs a demo, the long screen lists the projects.',
-      creatif: 'Welcome to the shop! Click the door to go in. The stairs lead to the mezzanine and the basement workshop, and the DJ decks start the playlist.',
+      creatif: 'Welcome to the shop! The stairs lead to the mezzanine and the basement workshop, and the DJ decks start the playlist.',
       ia: 'Control room: browse the projects with ◀ ▶, pick a filter, then open the one in the crosshair.',
     },
   },

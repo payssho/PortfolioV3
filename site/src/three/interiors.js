@@ -43,14 +43,15 @@ export const UNIVERS = {
     ],
   },
   creatif: {
-    files: ['creatif_shop_ext.web.glb', 'creatif_shop_rdc.web.glb', 'creatif_shop_soussol.web.glb'],
+    files: ['creatif_shop_rdc.web.glb', 'creatif_shop_soussol.web.glb'],
     // le plafond blanc du rez-de-chaussée masquait la mezzanine : on l'enlève
     cacher: ['Plafond_RDC', 'Spots_Plafond'],
     sky: 0xa9d6f2,
     fondInterieur: 0x3b2d25, // plafond retiré : on voit ce fond au-dessus des murs, pas le ciel
     vues: [
-      { id: 'facade', pos: V(8, 2.2, 15), target: V(8, 4, 0), exterieur: true },
-      { id: 'boutique', pos: V(11.5, 2.2, -0.9), target: V(3, 0.9, -6.8) },
+      // La façade se regarde depuis la vraie rue de la ville (monde City), pas dans un décor vide
+      { id: 'facade', ville: true, pos: V(32.8, 4.5, 6), target: V(32.8, 5.5, -16) },
+      { id: 'boutique', pos: V(6.8, 2.3, -0.5), target: V(4.8, 0.7, -10) },
       { id: 'dj', pos: V(12.8, 1.9, -7.2), target: V(12.8, 1, -12.5) },
       { id: 'mezzanine', pos: V(5.6, 5.5, -8.4), target: V(12.5, 3.7, -12.4) },
       { id: 'atelier', pos: V(3.6, -1.9, -6.9), target: V(5.2, -2.8, -13) },
@@ -64,7 +65,6 @@ export const UNIVERS = {
       { vers: 'boutique', pos: V(7.8, 5.0, -12.6), vues: ['mezzanine'] },
     ],
     interactifs: [
-      { role: 'entree_boutique', action: { type: 'vue', id: 'boutique' } },
       { match: 'Escalier_Mezzanine', action: { type: 'escalier', vers: 'mezzanine', retour: 'boutique' } },
       { match: 'Escalier_SousSol', action: { type: 'escalier', vers: 'atelier', retour: 'boutique' } },
       { role: 'profil_creatif', action: { type: 'info', id: 'profil-creatif' } },
@@ -108,6 +108,9 @@ const CATEGORIES_ECRANS = { 1: ['ia'], 2: ['data'], 3: ['ia', 'web'], 4: ['data'
 const CIBLE_X = 7;      // x du viseur, au milieu de la vitre
 const PAS_ECRAN = 3.2;  // écart entre deux écrans sur le rail
 const HOVER = new THREE.Color(0x3a2a10);
+// Lueur douce qui « respire » sur les objets cliquables, pour montrer qu'on peut cliquer dessus.
+const LUEUR = new THREE.Color(0x261b0b);
+const tmpC = new THREE.Color();
 
 export class Interior {
   constructor(engine, key) {
@@ -153,14 +156,6 @@ export class Interior {
     this.animate = collectAnims(this.scene);
     if (this.key === 'ia') this.setupGalerie();
     this.creerPanneaux();
-    if (this.key === 'creatif') {
-      this.ext = gltfs[0].scene;
-      // Trottoir devant la boutique (le GLB extérieur n'a pas de sol)
-      const sol = new THREE.Mesh(new THREE.PlaneGeometry(90, 40), new THREE.MeshToonMaterial({ color: 0xc9a27e }));
-      sol.rotation.x = -Math.PI / 2;
-      sol.position.set(8, -0.02, 21);
-      this.ext.add(sol);
-    }
   }
 
   // ---- Data center : rail des écrans projets, piloté au pupitre ----
@@ -344,22 +339,26 @@ export class Interior {
     const v = this.vueById(id);
     if (!v) return;
     this.vue = v;
+    // Vue « ville » (façade) : on affiche la ville elle-même, caméra dans la rue devant le bâtiment
+    const monde = v.ville && this.villeMonde ? this.villeMonde : this;
+    if (this.engine.world !== monde) { this.engine.setWorld(monde); instant = true; }
+    if (v.ville) this.engine.camera.clearViewOffset();
+    // sur téléphone (écran étroit), on recule dans la rue pour voir toute la façade
+    const pos = v.ville && innerWidth < 760 ? v.target.clone().add(v.pos.clone().sub(v.target).multiplyScalar(1.35)) : v.pos;
     for (const o of this.fades) o.visible = !v.plan;
-    // la façade (rotonde, portail…) traverse les murs : on ne l'affiche que depuis la rue
-    if (this.ext) this.ext.visible = !!v.exterieur;
-    if (this.cfg.fondInterieur) this.scene.background.set(v.exterieur || v.plan ? this.cfg.sky : this.cfg.fondInterieur);
+    if (this.cfg.fondInterieur) this.scene.background.set(v.plan ? this.cfg.sky : this.cfg.fondInterieur);
     const c = this.engine.controls;
     c.enabled = true;
     c.enablePan = !!v.plan;
     c.enableZoom = !!v.plan;
     // Hors plan, on tourne la tête sur place (la caméra ne bouge pas, donc ne peut pas sortir du bâtiment)
     c.rotateSpeed = v.plan ? 1 : -0.35;
-    const cible = v.plan ? v.target : v.pos.clone().add(v.target.clone().sub(v.pos).setLength(0.05));
+    const cible = v.plan ? v.target : pos.clone().add(v.target.clone().sub(pos).setLength(0.05));
     c.minDistance = v.plan ? 14 : 0.05;
     c.maxDistance = v.plan ? 45 : 0.05;
     // On limite la rotation autour de l'axe de vue de départ : on peut regarder autour,
     // sans finir le nez dans le sol, le plafond ou un mur.
-    const dir = v.pos.clone().sub(v.target);
+    const dir = pos.clone().sub(v.target);
     const az = Math.atan2(dir.x, dir.z);
     const polar = Math.acos(THREE.MathUtils.clamp(dir.y / dir.length(), -1, 1));
     if (v.plan) { c.minPolarAngle = 0.15; c.maxPolarAngle = Math.PI * 0.28; }
@@ -368,8 +367,8 @@ export class Interior {
     c.maxAzimuthAngle = az + (v.plan ? 1.2 : 0.75);
     this.majPanneaux();
     this.onChange?.();
-    if (instant) this.engine.jumpTo(v.pos, cible);
-    else return this.engine.flyTo(v.pos, cible, 1.3);
+    if (instant) this.engine.jumpTo(pos, cible);
+    else return this.engine.flyTo(pos, cible, 1.3);
   }
 
   onEnter() {
@@ -392,6 +391,26 @@ export class Interior {
     return o;
   }
 
+  /** Lueur discrète et décalée d'un objet à l'autre sur tout ce qui est cliquable (sauf l'objet survolé). */
+  respirer(t) {
+    if (!this.lueurs) {
+      this.lueurs = [];
+      this.clickables.forEach((c, i) => {
+        if (c.isSprite) return;
+        const meshes = [];
+        c.traverse((m) => { if (m.isMesh && m.userData.emissive0) meshes.push(m); });
+        if (meshes.length) this.lueurs.push({ c, meshes, phase: i * 1.7 });
+      });
+    }
+    const fixe = this.engine.reducedMotion;
+    for (const l of this.lueurs) {
+      if (l.c === this.hovered || !l.c.visible) continue;
+      const k = fixe ? 0.6 : 0.5 - 0.5 * Math.cos(t * 2.0 + l.phase);
+      tmpC.copy(LUEUR).multiplyScalar(k);
+      for (const m of l.meshes) m.material.emissive.copy(m.userData.emissive0).add(tmpC);
+    }
+  }
+
   setHover(o) {
     if (this.hovered === o) return;
     const paint = (obj, on) => obj?.traverse((m) => {
@@ -408,6 +427,7 @@ export class Interior {
 
   update(dt, t) {
     this.animate?.(dt, t);
+    this.respirer(t);
     if (this.galerie) this.updateGalerie(dt);
   }
 }

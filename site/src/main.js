@@ -8,7 +8,8 @@ import { Interior, UNIVERS, CATEGORIES } from './three/interiors.js';
 import { Panda } from './three/panda.js';
 import { TEXTS, INFOS, PROJETS } from './i18n.js';
 import { repondre } from './chat.js';
-import { creerLecteur, lire, pause as pauseMusique, surChangement, musique } from './musique.js';
+import { creerLecteur, lire, basculer, pause as pauseMusique, surChangement, musique, lecteurCree } from './musique.js';
+import { CSS3DRenderer, CSS3DObject } from 'three/addons/renderers/CSS3DRenderer.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -164,7 +165,7 @@ async function entrer(key) {
   await fondu(true);
   const int = await charge;
   engine.setWorld(int);
-  int.goTo(UNIVERS[key].vues[0].id, true);
+  int.goTo(vueEntree(key), true);
   etat.mode = key;
   document.body.dataset.mode = key;
   construireVues();
@@ -178,10 +179,30 @@ async function entrer(key) {
   etat.transition = false;
 }
 
+// Première vue à l'intérieur (la façade se regarde depuis la ville, ce n'est pas une entrée)
+const vueEntree = (key) => UNIVERS[key].vues.find((v) => !v.ville).id;
+
+// Change de vue ; si on passe de la rue (ville) à l'intérieur ou l'inverse, petit fondu.
+async function allerVue(int, id) {
+  const v = int.vueById(id);
+  if (!v || etat.transition) return;
+  const monde = v.ville ? city : int;
+  if (monde === engine.world) { int.goTo(id); majVues(id); return; }
+  etat.transition = true;
+  $('#etiquette').hidden = true;
+  int.setHover(null);
+  await fondu(true);
+  int.goTo(id, true);
+  majVues(id);
+  await fondu(false);
+  etat.transition = false;
+}
+
 function chargerInterieur(key) {
   if (!etat.interieurs[key]) {
     const int = new Interior(engine, key);
     int.libelle = (id) => T().vues[id];
+    int.villeMonde = city;
     if (key === 'ia') int.onChange = () => majHudGalerie();
     etat.interieurs[key] = int.load().then(() => int);
   }
@@ -221,7 +242,7 @@ function construireVues() {
     b.type = 'button'; b.role = 'tab'; b.dataset.vue = v.id;
     b.textContent = T().vues[v.id];
     b.setAttribute('aria-selected', 'false');
-    b.addEventListener('click', async () => { finirTuto('tuto-visite', '#tuto-visite'); (await int).goTo(v.id); majVues(v.id); });
+    b.addEventListener('click', async () => { finirTuto('tuto-visite', '#tuto-visite'); allerVue(await int, v.id); });
     cont.append(b);
   }
   int.then((i) => majVues(i.vue?.id));
@@ -248,7 +269,15 @@ $('#scene').addEventListener('pointermove', (e) => {
     return;
   }
   const int = interieurCourant();
-  if (!int) return;
+  if (!int) {
+    // façade vue depuis la rue : survoler la boutique propose d'entrer
+    const k = city.pick(ray) === etat.mode;
+    document.body.classList.toggle('survol-objet', k);
+    const et = $('#etiquette');
+    if (k) { et.hidden = false; et.textContent = '→ ' + T().vues[vueEntree(etat.mode)]; et.style.left = e.clientX + 'px'; et.style.top = e.clientY + 'px'; }
+    else et.hidden = true;
+    return;
+  }
   const o = int.pick(ray);
   int.setHover(o);
   document.body.classList.toggle('survol-objet', !!o);
@@ -263,7 +292,11 @@ $('#scene').addEventListener('pointerup', (e) => {
   if (etat.mode === 'ville') { const k = city.pick(ray); if (k) { finirTuto('tuto-univers', '#tuto-univers'); entrer(k); } return; }
   finirTuto('tuto-visite', '#tuto-visite');
   const int = interieurCourant();
-  const o = int?.pick(ray);
+  if (!int) {
+    if (city.pick(ray) === etat.mode) etat.interieurs[etat.mode].then((i) => allerVue(i, vueEntree(etat.mode)));
+    return;
+  }
+  const o = int.pick(ray);
   if (o) agir(o.userData.action, o, int);
 });
 
@@ -302,8 +335,8 @@ function agir(a, o, int) {
     case 'liste': return ouvrirListe(a.univers);
     case 'info': return ouvrirInfo(a.id);
     case 'playlist': return platines();
-    case 'vue': int.goTo(a.id); return majVues(a.id);
-    case 'escalier': { const dest = int.vue?.id === a.vers ? a.retour : a.vers; int.goTo(dest); return majVues(dest); }
+    case 'vue': return allerVue(int, a.id);
+    case 'escalier': { const dest = int.vue?.id === a.vers ? a.retour : a.vers; return allerVue(int, dest); }
     case 'cv': return toast(T().cvBientot);
     case 'contact': return basculerContact(true);
     case 'defiler': return int.defiler(a.sens);
@@ -419,20 +452,58 @@ function fermerFiche() {
 }
 
 // ---------- lecteur Spotify (platines du DJ) ----------
-// Clic sur les platines : ouvre le lecteur et lance la musique ; si elle joue déjà, pause.
-// Les enceintes et le DJ ne bougent que pendant la lecture (voir anims.js).
-const hauteurLecteur = () => (estMobile() ? 80 : 152);
+// Sur ordinateur, le lecteur Spotify est accroché au mur derrière le DJ (écran Ecran_DJ, rendu en CSS 3D
+// par-dessus la scène) et une petite barre en bas à gauche garde lecture/pause dans les autres vues.
+// Sur mobile, l'écran mural serait illisible : le lecteur reste dans la carte en bas.
+// Clic sur les platines ou l'écran : lance la musique ; si elle joue déjà, pause.
+const MUR = { pos: new THREE.Vector3(12.8, 2.42, -13.87), largeur: 1.8, px: [360, 152] };
+let mural = null; // { obj, css, scene }
+function creerMural() {
+  const css = new CSS3DRenderer();
+  css.domElement.className = 'calque-mural';
+  document.body.insertBefore(css.domElement, $('#scene').nextSibling);
+  const el = document.createElement('div');
+  el.className = 'mur-spotify';
+  el.style.width = MUR.px[0] + 'px'; el.style.height = MUR.px[1] + 'px';
+  el.innerHTML = '<div></div>';
+  const obj = new CSS3DObject(el);
+  obj.position.copy(MUR.pos);
+  obj.scale.setScalar(MUR.largeur / MUR.px[0]);
+  const scene = new THREE.Scene();
+  scene.add(obj);
+  const taille = () => css.setSize(innerWidth, innerHeight);
+  taille(); addEventListener('resize', taille);
+  engine.updaters.add(() => {
+    const int = engine.world;
+    obj.visible = etat.mode === 'creatif' && int instanceof Interior && int.vue?.id === 'dj' && !engine.flight;
+    css.render(scene, engine.camera);
+  });
+  mural = { obj, css, el: el.firstChild };
+  return mural;
+}
 async function platines() {
   const l = $('#lecteur');
-  if (!l.hidden && musique.joue) { pauseMusique(); return; }
+  if (lecteurCree() && !l.hidden) { basculer(); return; }
   l.hidden = false;
+  const auMur = !estMobile();
+  l.classList.toggle('mural', auMur);
   reduireLecteur(false);
+  if (!lecteurCree()) {
+    if (auMur) {
+      const m = mural || creerMural();
+      const int = interieurCourant();
+      if (int && int.vue?.id !== 'dj') allerVue(int, 'dj');
+      lancer(m.el, MUR.px[1]);
+    } else lancer($('#lecteur-spotify'), 80);
+  } else lire();
+}
+async function lancer(el, hauteur) {
   try {
-    await creerLecteur($('#lecteur-spotify'), hauteurLecteur());
+    await creerLecteur(el, hauteur);
     lire();
   } catch {
-    const att = $('#lecteur .lecteur-attente');
-    if (att) att.textContent = T().lecteur.erreur;
+    toast(T().lecteur.erreur);
+    $('#lecteur').hidden = true;
   }
 }
 function reduireLecteur(force) {
@@ -443,15 +514,22 @@ function reduireLecteur(force) {
   b.textContent = reduit ? '+' : '–';
   b.setAttribute('aria-expanded', String(!reduit));
   b.setAttribute('aria-label', reduit ? T().lecteur.agrandir : T().lecteur.reduire);
+  majBoutonLecture();
+}
+function majBoutonLecture() {
+  const b = $('#lecteur-lecture');
+  b.textContent = musique.joue ? '❚❚' : '▶';
+  b.setAttribute('aria-label', musique.joue ? T().lecteur.pause : T().lecteur.ecouter);
 }
 function fermerLecteur() {
   pauseMusique();
   $('#lecteur').hidden = true;
 }
+$('#lecteur-lecture').addEventListener('click', () => basculer());
 $('#lecteur-reduire').addEventListener('click', () => reduireLecteur());
 reduireLecteur(false);
 $('#lecteur-fermer').addEventListener('click', fermerLecteur);
-surChangement((joue) => { $('#lecteur').classList.toggle('joue', joue); $('#etiquette').hidden = true; });
+surChangement((joue) => { $('#lecteur').classList.toggle('joue', joue); $('#etiquette').hidden = true; majBoutonLecture(); });
 
 // ---------- contact ----------
 function basculerContact(force) {

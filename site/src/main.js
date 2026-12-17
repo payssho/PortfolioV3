@@ -1,0 +1,507 @@
+import '@fontsource-variable/fredoka';
+import '@fontsource-variable/nunito';
+import './style.css';
+import * as THREE from 'three';
+import { Engine } from './three/engine.js';
+import { City } from './three/city.js';
+import { Interior, UNIVERS } from './three/interiors.js';
+import { Panda } from './three/panda.js';
+import { TEXTS, INFOS, PROJETS } from './i18n.js';
+import { repondre } from './chat.js';
+
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+const ORDRE = ['ia', 'dev', 'creatif'];
+const ICONES = {
+  ia: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>',
+  dev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg>',
+  creatif: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>',
+};
+
+// ---------- état ----------
+const etat = {
+  lang: localStorage.getItem('lang') || (navigator.language?.startsWith('fr') ? 'fr' : 'en'),
+  mode: 'ville',        // 'ville' | 'ia' | 'dev' | 'creatif'
+  focus: null,          // univers survolé/sélectionné à l'accueil
+  interieurs: {},
+  transition: false,
+};
+const T = () => TEXTS[etat.lang];
+
+// ---------- 3D ----------
+const engine = new Engine($('#scene'));
+const city = new City(engine);
+const panda = new Panda($('#panda-slot'));
+engine.overlays.push(panda);
+
+// ---------- i18n ----------
+function get(obj, path) { return path.split('.').reduce((o, k) => o?.[k], obj); }
+function appliquerLangue() {
+  document.documentElement.lang = etat.lang;
+  $$('[data-t]').forEach((el) => { el.textContent = get(T(), el.dataset.t) ?? ''; });
+  $$('[data-aria]').forEach((el) => el.setAttribute('aria-label', get(T(), el.dataset.aria)));
+  $$('[data-ph]').forEach((el) => el.setAttribute('placeholder', get(T(), el.dataset.ph)));
+  $$('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === etat.lang)));
+  $('.aide-clavier kbd:nth-of-type(3)').textContent = etat.lang === 'fr' ? 'Entrée' : 'Enter';
+  if (etat.mode === 'ville' && typeof tutoEtape !== 'undefined' && tutoEtape >= 0) etapeTuto();
+  else if (etat.mode === 'ville') direBulle(estMobile() ? T().pandaMobile : T().pandaAccueil, T().suggestions);
+  else { construireVues(); if (etat.mode === 'ia') majHudGalerie(); }
+}
+$$('[data-lang]').forEach((b) => b.addEventListener('click', () => {
+  etat.lang = b.dataset.lang; localStorage.setItem('lang', etat.lang); appliquerLangue();
+}));
+$$('.carte-univers').forEach((b) => { b.querySelector('.ico').innerHTML = ICONES[b.dataset.univers]; });
+
+const estMobile = () => innerWidth < 760;
+function majMobile() {
+  document.body.classList.toggle('mobile', estMobile());
+  $('#hero-toggle').setAttribute('aria-expanded', String(!estMobile()));
+  $('#tagline').hidden = estMobile();
+}
+majMobile();
+addEventListener('resize', () => {
+  const m = document.body.classList.contains('mobile');
+  if (m !== estMobile()) { majMobile(); if (etat.mode === 'ville') { const h = city.homeView(); engine.jumpTo(h.pos, h.target); } }
+});
+$('#hero-toggle').addEventListener('click', () => {
+  if (!estMobile()) return;
+  const open = $('#hero-toggle').getAttribute('aria-expanded') !== 'true';
+  $('#hero-toggle').setAttribute('aria-expanded', String(open));
+  $('#tagline').hidden = !open;
+});
+
+// ---------- tutos (affichés une seule fois) ----------
+const vu = (k) => localStorage.getItem(k) === '1';
+function finirTuto(k, el) {
+  localStorage.setItem(k, '1');
+  $(el)?.classList.add('tuto-fini');
+}
+if (vu('tuto-univers')) $('#tuto-univers').classList.add('tuto-fini');
+if (vu('tuto-visite')) $('#tuto-visite').classList.add('tuto-fini');
+
+// ---------- bulle du panda ----------
+function direBulle(texte, suggestions = []) {
+  const bulle = $('#bulle');
+  bulle.style.animation = 'none'; void bulle.offsetWidth; bulle.style.animation = '';
+  $('#bulle-texte').textContent = texte;
+  const s = $('#bulle-suggestions');
+  s.innerHTML = '';
+  for (const q of suggestions) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = q;
+    b.addEventListener('click', () => { ouvrirChat(); envoyer(q); });
+    s.append(b);
+  }
+}
+
+let bulleTimer;
+function bulleTemporaire(texte) {
+  clearTimeout(bulleTimer);
+  $('#bulle').classList.remove('cachee');
+  direBulle(texte);
+  bulleTimer = setTimeout(() => { if (etat.mode !== 'ville') $('#bulle').classList.add('cachee'); }, 9000);
+}
+
+// ---------- accueil : survol / sélection des univers ----------
+function setFocus(key, depuisScene = false) {
+  if (etat.focus === key || etat.mode !== 'ville') return;
+  etat.focus = key;
+  $$('.carte-univers').forEach((b) => b.classList.toggle('actif', b.dataset.univers === key));
+  city.focus = key;
+  city.setFocus(key);
+  if (key) {
+    chargerInterieur(key); // préchargement dès le survol : l'entrée est quasi instantanée
+    panda.play('Pointe', { once: true });
+    panda.lookTowards({ ia: 0.5, dev: 0.15, creatif: -0.3 }[key]);
+  } else panda.lookTowards(0);
+  if (depuisScene && key) $(`.carte-univers[data-univers="${key}"]`).focus({ preventScroll: true });
+}
+$$('.carte-univers').forEach((b) => {
+  b.addEventListener('mouseenter', () => setFocus(b.dataset.univers));
+  b.addEventListener('focus', () => setFocus(b.dataset.univers));
+  b.addEventListener('click', () => { finirTuto('tuto-univers', '#tuto-univers'); entrer(b.dataset.univers); });
+});
+$('#liste-univers').addEventListener('mouseleave', () => { if (!document.activeElement?.classList.contains('carte-univers')) setFocus(null); });
+
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (!$('#fiche').hidden) return fermerFiche();
+    if (!$('#chat').hidden) return fermerChat();
+    if (!$('#contact').hidden) return basculerContact(false);
+    if (etat.mode !== 'ville') return retourVille();
+  }
+  if (etat.mode !== 'ville' || e.target.matches('input')) return;
+  if (['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+    e.preventDefault();
+    finirTuto('tuto-univers', '#tuto-univers');
+    const i = ORDRE.indexOf(etat.focus);
+    const n = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? (i + 1) % 3 : (i + 2) % 3;
+    $(`.carte-univers[data-univers="${ORDRE[i < 0 ? 0 : n]}"]`).focus();
+  }
+});
+
+// ---------- entrer dans un univers / revenir ----------
+const fondu = (on) => new Promise((r) => { $('#fondu').classList.toggle('on', on); setTimeout(r, engine.reducedMotion ? 0 : 460); });
+
+async function entrer(key) {
+  if (etat.transition || etat.mode !== 'ville') return;
+  etat.transition = true;
+  setFocus(key);
+  panda.play('Marche');
+  const charge = chargerInterieur(key);
+  await city.flyToDoor(key);
+  await fondu(true);
+  const int = await charge;
+  engine.setWorld(int);
+  int.goTo(UNIVERS[key].vues[0].id, true);
+  etat.mode = key;
+  document.body.dataset.mode = key;
+  construireVues();
+  $('#visite').hidden = false;
+  $('#hud-galerie').hidden = key !== 'ia';
+  if (key === 'ia') majHudGalerie();
+  panda.play('Salut', { once: true });
+  panda.lookTowards(0);
+  bulleTemporaire(T().bienvenue[key]);
+  await fondu(false);
+  etat.transition = false;
+}
+
+function chargerInterieur(key) {
+  if (!etat.interieurs[key]) {
+    const int = new Interior(engine, key);
+    etat.interieurs[key] = int.load().then(() => int);
+  }
+  return etat.interieurs[key];
+}
+
+async function retourVille() {
+  if (etat.transition) return;
+  etat.transition = true;
+  fermerFiche();
+  await fondu(true);
+  etat.mode = 'ville';
+  document.body.dataset.mode = 'ville';
+  $('#visite').hidden = true;
+  $('#hud-galerie').hidden = true;
+  $('#etiquette').hidden = true;
+  engine.setWorld(city);
+  const key = etat.focus;
+  const h = city.homeView();
+  engine.jumpTo(h.pos, h.target);
+  etat.focus = null;
+  setFocus(key);
+  $('#bulle').classList.remove('cachee');
+  direBulle(estMobile() ? T().pandaMobile : T().pandaAccueil, T().suggestions);
+  await fondu(false);
+  etat.transition = false;
+}
+$('#retour-ville').addEventListener('click', retourVille);
+
+function construireVues() {
+  const int = etat.interieurs[etat.mode];
+  const cont = $('#vues');
+  cont.innerHTML = '';
+  for (const v of UNIVERS[etat.mode].vues) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.role = 'tab'; b.dataset.vue = v.id;
+    b.textContent = T().vues[v.id];
+    b.setAttribute('aria-selected', 'false');
+    b.addEventListener('click', async () => { finirTuto('tuto-visite', '#tuto-visite'); (await int).goTo(v.id); majVues(v.id); });
+    cont.append(b);
+  }
+  int.then((i) => majVues(i.vue?.id));
+}
+function majVues(id) { $$('#vues button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.vue === id))); }
+
+// ---------- pointeur : survol et clic dans la scène ----------
+const ray = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+let downAt = null;
+function viser(e) {
+  ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, engine.camera);
+}
+function interieurCourant() { return engine.world instanceof Interior ? engine.world : null; }
+
+$('#scene').addEventListener('pointermove', (e) => {
+  if (etat.transition || e.pointerType === 'touch') return;
+  viser(e);
+  if (etat.mode === 'ville') {
+    const k = city.pick(ray);
+    document.body.classList.toggle('survol-objet', !!k);
+    if (k) setFocus(k, true);
+    return;
+  }
+  const int = interieurCourant();
+  if (!int) return;
+  const o = int.pick(ray);
+  int.setHover(o);
+  document.body.classList.toggle('survol-objet', !!o);
+  const et = $('#etiquette');
+  if (o) { et.hidden = false; et.textContent = libelleAction(o); et.style.left = e.clientX + 'px'; et.style.top = e.clientY + 'px'; }
+  else et.hidden = true;
+});
+$('#scene').addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
+$('#scene').addEventListener('pointerup', (e) => {
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6 || etat.transition) return; // c'était un glisser
+  viser(e);
+  if (etat.mode === 'ville') { const k = city.pick(ray); if (k) { finirTuto('tuto-univers', '#tuto-univers'); entrer(k); } return; }
+  finirTuto('tuto-visite', '#tuto-visite');
+  const int = interieurCourant();
+  const o = int?.pick(ray);
+  if (o) agir(o.userData.action, o, int);
+});
+
+function libelleAction(o) {
+  const a = o.userData.action;
+  const fr = etat.lang === 'fr';
+  switch (a.type) {
+    case 'projet': case 'ecran_projet': case 'ouvrir_cible': return fr ? 'Voir le projet' : 'View project';
+    case 'liste': return fr ? 'Tous les projets' : 'All projects';
+    case 'info': return INFOS[etat.lang][a.id]?.[0] ?? '…';
+    case 'vue': return '→ ' + T().vues[a.id];
+    case 'cv': return 'CV';
+    case 'contact': return T().contact;
+    case 'defiler': return a.sens > 0 ? (fr ? 'Projet suivant' : 'Next project') : (fr ? 'Projet précédent' : 'Previous project');
+    case 'filtre': return (fr ? 'Filtre : ' : 'Filter: ') + o.userData.categorie?.toUpperCase();
+    default: return o.name;
+  }
+}
+
+function agir(a, o, int) {
+  panda.play('Parle', { once: true });
+  switch (a.type) {
+    case 'projet': return ouvrirProjet(a.id);
+    case 'ecran_projet': return ouvrirProjet('ia-' + o.userData.projet);
+    case 'ouvrir_cible': { const c = int.ecranCible(); return c ? ouvrirProjet('ia-' + c.userData.projet) : toast(etat.lang === 'fr' ? 'Aucun écran dans le viseur' : 'No screen in the crosshair'); }
+    case 'liste': return ouvrirProjet(PROJETS.find((p) => p.univers === a.univers).id);
+    case 'info': return ouvrirInfo(a.id);
+    case 'vue': int.goTo(a.id); return majVues(a.id);
+    case 'cv': return toast(T().cvBientot);
+    case 'contact': return basculerContact(true);
+    case 'defiler': int.defiler(a.sens); return majHudGalerie();
+    case 'filtre': int.toggleFiltre(o.userData.categorie); return majHudGalerie();
+  }
+}
+
+// HUD de la galerie de tir (data center)
+function majHudGalerie() {
+  const int = etat.interieurs.ia;
+  int.then((i) => {
+    if (!i.galerie) return;
+    const hud = $('#hud-galerie');
+    const g = T().galerie;
+    const f = [...i.galerie.filtres];
+    hud.innerHTML = `<button type="button" data-d="-1" aria-label="◀">◀</button><span>${g.filtres} : <b>${f.length ? f.join(', ').toUpperCase() : g.aucun}</b></span><button type="button" class="go">${etat.lang === 'fr' ? 'Ouvrir la cible' : 'Open target'}</button><button type="button" data-d="1" aria-label="▶">▶</button>`;
+    hud.querySelectorAll('[data-d]').forEach((b) => b.addEventListener('click', () => i.defiler(+b.dataset.d)));
+    hud.querySelector('.go').addEventListener('click', () => agir({ type: 'ouvrir_cible' }, null, i));
+  });
+}
+
+// ---------- fiche projet / info ----------
+function ouvrirProjet(id) {
+  const p = PROJETS.find((x) => x.id === id) || PROJETS[0];
+  const t = T().fiche;
+  const memes = PROJETS.filter((x) => x.univers === p.univers);
+  const suivant = memes[(memes.indexOf(p) + 1) % memes.length];
+  const fiche = $('#fiche');
+  fiche.innerHTML = `
+    <header class="panneau-tete">
+      <button class="bouton" type="button" data-fermer>← ${t.retour}</button>
+      <span class="fil-ariane">${T().univers[p.univers]} › ${p.titre}</span>
+      <button class="rond" type="button" data-fermer aria-label="${T().fermer}">✕</button>
+    </header>
+    <div class="fiche-corps">
+      <div class="apercu"><button class="bouton bouton-primaire" type="button" data-essayer>▶ ${t.essayer}</button></div>
+      <div class="onglets" role="tablist">${t.onglets.map((o, i) => `<button type="button" role="tab" aria-selected="${i === 0}">${o}</button>`).join('')}</div>
+      <h3 id="fiche-titre">${p.titre} (placeholder)</h3>
+      <div class="puces"><span class="puce annee">${p.annee}</span>${p.tags.map((x) => `<span class="puce">${x}</span>`).join('')}</div>
+      <p>${etat.lang === 'fr' ? 'Résumé du projet en une ou deux phrases (placeholder). Ce qu’il fait, pour qui, et pourquoi c’est intéressant.' : 'One or two sentence project summary (placeholder). What it does, for whom, and why it matters.'}</p>
+      <h4>${t.competences}</h4>
+      <div class="comp"><div>Front-end<div class="niveau" style="--n:80%"></div></div><div>Back-end<div class="niveau" style="--n:60%"></div></div><div>UX / UI<div class="niveau" style="--n:45%"></div></div></div>
+    </div>
+    <footer class="fiche-pied">
+      <button class="bouton bouton-primaire" type="button" data-essayer>${t.essayerProjet} →</button>
+      <a class="bouton bouton-secondaire" href="https://github.com/payssho" target="_blank" rel="noopener">${t.code} ↗</a>
+      <button class="lien" type="button" data-suivant="${suivant.id}">${t.suivant} →</button>
+    </footer>`;
+  montrerFiche();
+}
+function ouvrirInfo(id) {
+  const [titre, texte] = INFOS[etat.lang][id] || ['…', ''];
+  const fiche = $('#fiche');
+  fiche.innerHTML = `
+    <header class="panneau-tete"><h2 id="fiche-titre">${titre}</h2><button class="rond" type="button" data-fermer aria-label="${T().fermer}">✕</button></header>
+    <div class="fiche-corps"><p>${texte}</p></div>`;
+  montrerFiche();
+}
+function montrerFiche() {
+  const fiche = $('#fiche');
+  fiche.hidden = false;
+  document.body.classList.add('fiche-ouverte');
+  fiche.querySelectorAll('[data-fermer]').forEach((b) => b.addEventListener('click', fermerFiche));
+  fiche.querySelectorAll('[data-essayer]').forEach((b) => b.addEventListener('click', () => toast(etat.lang === 'fr' ? 'Démo live : à brancher (placeholder)' : 'Live demo: to be wired (placeholder)')));
+  fiche.querySelector('[data-suivant]')?.addEventListener('click', (e) => ouvrirProjet(e.currentTarget.dataset.suivant));
+  fiche.querySelectorAll('.onglets button').forEach((b) => b.addEventListener('click', () => fiche.querySelectorAll('.onglets button').forEach((x) => x.setAttribute('aria-selected', String(x === b)))));
+  fiche.querySelector('button')?.focus();
+}
+function fermerFiche() {
+  $('#fiche').hidden = true;
+  document.body.classList.remove('fiche-ouverte');
+}
+
+// ---------- contact ----------
+function basculerContact(force) {
+  const p = $('#contact');
+  const ouvrir = force ?? p.hidden;
+  p.hidden = !ouvrir;
+  $('#contact-btn').setAttribute('aria-expanded', String(ouvrir));
+  document.body.classList.toggle('contact-ouvert', ouvrir);
+  if (ouvrir) { fermerChat(); p.querySelector('button').focus(); }
+}
+$('#contact-btn').addEventListener('click', () => basculerContact());
+$('#contact-fermer').addEventListener('click', () => basculerContact(false));
+$$('.copier').forEach((b) => b.addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(b.dataset.copie); } catch { /* presse-papiers indisponible */ }
+  toast(T().copie);
+}));
+$('#cv-btn').addEventListener('click', () => toast(T().cvBientot));
+$('#logo').addEventListener('click', () => toast(T().cvBientot)); // le CV PDF arrivera plus tard
+
+// ---------- chat ----------
+function ouvrirChat() {
+  $('#chat').hidden = false;
+  document.body.classList.add('chat-ouvert');
+  $('#panda-slot').setAttribute('aria-expanded', 'true');
+  basculerContact(false);
+  if (!$('#chat-fil').children.length) {
+    ajouterMessage('panda', etat.lang === 'fr' ? "Salut ! Tu cherches quelque chose en particulier ? Je connais tous les projets de Marius." : "Hi! Looking for something in particular? I know all of Marius's projects.");
+    majSuggestions(T().suggestions);
+  }
+  panda.play('Salut', { once: true });
+  $('#chat-input').focus();
+}
+function fermerChat() {
+  $('#chat').hidden = true;
+  document.body.classList.remove('chat-ouvert');
+  $('#panda-slot').setAttribute('aria-expanded', 'false');
+}
+$('#panda-slot').addEventListener('click', () => ($('#chat').hidden ? ouvrirChat() : fermerChat()));
+$('#chat-fermer').addEventListener('click', fermerChat);
+$('#chat-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const v = $('#chat-input').value.trim();
+  if (!v) return;
+  $('#chat-input').value = '';
+  envoyer(v);
+});
+function majSuggestions(list) {
+  const s = $('#chat-suggestions');
+  s.innerHTML = '';
+  for (const q of list) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = q;
+    b.addEventListener('click', () => envoyer(q));
+    s.append(b);
+  }
+}
+function ajouterMessage(qui, texte, actions = []) {
+  const li = document.createElement('li');
+  li.className = qui;
+  li.append(texte);
+  if (actions.length) {
+    const d = document.createElement('div');
+    d.className = 'actions';
+    for (const a of actions) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = a.label;
+      b.addEventListener('click', () => executer(a));
+      d.append(b);
+    }
+    li.append(d);
+  }
+  $('#chat-fil').append(li);
+  li.scrollIntoView({ block: 'end', behavior: 'smooth' });
+}
+function envoyer(q) {
+  ajouterMessage('moi', q);
+  const r = repondre(q, etat.lang);
+  setTimeout(() => {
+    ajouterMessage('panda', r.texte, r.actions);
+    panda.play(r.actions.some((a) => a.type === 'univers') ? 'Pointe' : 'Parle', { once: true });
+  }, 450);
+}
+async function executer(a) {
+  if (a.type === 'univers') {
+    if (estMobile()) fermerChat();
+    if (etat.mode !== 'ville') await retourVille();
+    return entrer(a.key);
+  }
+  if (a.type === 'contact') return basculerContact(true);
+  if (a.type === 'cv') return toast(T().cvBientot);
+}
+
+// ---------- première visite : le panda présente le portfolio ----------
+const TUTO_FOCUS = [null, 'ia', 'dev', 'creatif', null];
+let tutoEtape = -1;
+function lancerTutoAccueil() {
+  tutoEtape = 0;
+  $('#bulle').classList.add('tuto');
+  $('#bulle-tuto').hidden = false;
+  etapeTuto();
+}
+function etapeTuto() {
+  const tt = T().tuto;
+  const derniere = tutoEtape === tt.etapes.length - 1;
+  direBulle(tt.etapes[tutoEtape]);
+  $('#tuto-suivant').textContent = derniere ? tt.fin : tt.suivant + ' →';
+  $('#tuto-passer').hidden = derniere;
+  const f = TUTO_FOCUS[tutoEtape];
+  etat.focus = undefined; // force la mise à jour
+  setFocus(f);
+  panda.play(tutoEtape === 0 ? 'Salut' : f ? 'Pointe' : 'Parle', { once: true });
+}
+function finirTutoAccueil() {
+  tutoEtape = -1;
+  localStorage.setItem('accueil-vu', '1');
+  $('#bulle').classList.remove('tuto');
+  $('#bulle-tuto').hidden = true;
+  setFocus(null);
+  direBulle(estMobile() ? T().pandaMobile : T().pandaAccueil, T().suggestions);
+}
+$('#tuto-suivant').addEventListener('click', () => {
+  if (tutoEtape >= T().tuto.etapes.length - 1) return finirTutoAccueil();
+  tutoEtape++; etapeTuto();
+});
+$('#tuto-passer').addEventListener('click', finirTutoAccueil);
+
+// ---------- toast ----------
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
+}
+
+// ---------- démarrage ----------
+appliquerLangue();
+const h = city.homeView();
+engine.jumpTo(h.pos, h.target);
+engine.setWorld(city);
+Promise.all([
+  city.load((k) => { $('#loader-bar').style.width = Math.round(k * 90) + '%'; }),
+  panda.load(),
+]).then(() => {
+  $('#loader-bar').style.width = '100%';
+  $('#loader').classList.add('fini');
+  if (!vu('accueil-vu')) setTimeout(lancerTutoAccueil, 600);
+  setTimeout(() => $('#loader').remove(), 700);
+}).catch((err) => {
+  console.error(err);
+  $('#loader-text').textContent = 'Erreur de chargement 3D';
+});
+
+// Accès debug pour les captures automatisées
+window.__proto = { engine, city, etat, entrer, retourVille, ouvrirChat, ouvrirProjet, basculerContact, setFocus };

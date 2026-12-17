@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="description" content="Portfolio de Marius Durand : IA & data, développement, créatif." />
+  <meta name="theme-color" content="#1F9E95" />
+  <title>Marius Durand · Portfolio</title>
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Marius Durand · Portfolio" />
+  <meta property="og:description" content="Une ville 3D de Toulouse, trois bâtiments : IA &amp; data, développement, créatif." />
+  <meta property="og:image" content="/og.jpg" />
+  <meta property="og:locale" content="fr_FR" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%23F07A2B' stroke='%231E2A33' stroke-width='2'/><text x='16' y='21' font-size='13' text-anchor='middle' font-family='sans-serif' font-weight='700' fill='%231E2A33'>MD</text></svg>" />
+</head>
+<body data-mode="ville">
+  <noscript><p class="sans-3d">Ce portfolio a besoin de JavaScript pour afficher la ville 3D.</p></noscript>
+  <canvas id="scene" aria-hidden="true"></canvas>
+
+  <!-- Écran de chargement -->
+  <div id="loader" class="loader" role="status" aria-live="polite">
+    <div class="loader-card">
+      <p id="loader-text" data-t="chargement"></p>
+      <div class="barre"><div id="loader-bar"></div></div>
+    </div>
+  </div>
+  <div id="fondu" class="fondu" aria-hidden="true"></div>
+  <script>
+    // Sans WebGL, la ville ne peut pas s'afficher : on le dit au lieu de laisser le chargement tourner.
+    (function () {
+      var c = document.createElement('canvas'), ok = false;
+      try { ok = !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch (e) {}
+      if (!ok) {
+        var t = document.getElementById('loader-text');
+        t.removeAttribute('data-t');
+        t.textContent = 'Ton navigateur ne peut pas afficher la 3D (WebGL désactivé ou indisponible).';
+        document.querySelector('.barre').hidden = true;
+      }
+    })();
+  </script>
+
+  <!-- En-tête -->
+  <header class="entete">
+    <div class="entete-gauche">
+      <button id="logo" class="bouton bouton-secondaire btn-entete" type="button" data-aria="cvAria">
+        <svg class="ico-cv" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg><span class="lbl" data-t="monCV"></span>
+      </button>
+      <button id="contact-btn" class="bouton bouton-sombre btn-entete contact-btn" type="button" aria-controls="contact" aria-expanded="false" data-aria="contact">
+        <span class="ico-mail" aria-hidden="true"></span><span class="lbl" data-t="contact"></span>
+      </button>
+    </div>
+    <div class="langues carte-mini" role="group" aria-label="Langue / Language">
+      <button type="button" data-lang="fr" aria-pressed="true">FR</button>
+      <button type="button" data-lang="en" aria-pressed="false">EN</button>
+    </div>
+  </header>
+
+  <!-- Accueil : présentation + 3 univers -->
+  <main id="accueil" class="accueil">
+    <section class="hero carte">
+      <button id="hero-toggle" class="hero-titre" type="button" aria-expanded="true" aria-controls="tagline">
+        <h1 data-t="bonjour"></h1>
+        <span class="chevron" aria-hidden="true"></span>
+      </button>
+      <p id="tagline" data-t="tagline"></p>
+    </section>
+    <nav class="univers" aria-label="Univers">
+      <p id="tuto-univers" class="aide-clavier"><kbd>←</kbd><kbd>→</kbd> <span data-t="aide.0"></span> <kbd>Entrée</kbd> <span data-t="aide.1"></span></p>
+
+      <ul id="liste-univers">
+        <li><button class="carte-univers" data-univers="ia" type="button"><span class="ico ico-ia" aria-hidden="true"></span><span class="nom" data-t="univers.ia"></span><span class="fleche" aria-hidden="true"></span></button></li>
+        <li><button class="carte-univers" data-univers="dev" type="button"><span class="ico ico-dev" aria-hidden="true"></span><span class="nom" data-t="univers.dev"></span><span class="fleche" aria-hidden="true"></span></button></li>
+        <li><button class="carte-univers" data-univers="creatif" type="button"><span class="ico ico-creatif" aria-hidden="true"></span><span class="nom" data-t="univers.creatif"></span><span class="fleche" aria-hidden="true"></span></button></li>
+      </ul>
+    </nav>
+  </main>
+
+  <!-- Barre de visite (dans un univers) -->
+  <nav id="visite" class="visite" aria-label="Visite" hidden>
+    <div class="visite-barre">
+      <button id="retour-ville" class="bouton bouton-sombre" type="button"><span aria-hidden="true">←</span> <span data-t="retourVille"></span></button>
+      <div id="vues" class="vues" role="tablist"></div>
+    </div>
+    <p id="tuto-visite" class="astuce" data-t="astuce"></p>
+  </nav>
+  <div id="hud-galerie" class="hud-galerie carte-mini" hidden aria-live="polite"></div>
+  <div id="etiquette" class="etiquette" hidden></div>
+
+  <!-- Panda (rendu 3D dans ce cadre) + bulle -->
+  <div id="panda-zone" class="panda-zone">
+    <div id="bulle" class="bulle carte">
+      <span class="qui" data-t="pandaNom"></span>
+      <p id="bulle-texte"></p>
+      <div id="bulle-suggestions" class="suggestions"></div>
+      <div id="bulle-tuto" class="tuto-actions" hidden>
+        <button type="button" id="tuto-passer" class="lien-discret" data-t="tuto.passer"></button>
+        <button type="button" id="tuto-suivant" class="bouton bouton-primaire petit"></button>
+      </div>
+    </div>
+    <button id="panda-slot" class="panda-slot" type="button" aria-label="Discuter avec le panda" aria-controls="chat" aria-expanded="false"></button>
+  </div>
+
+  <!-- Chat -->
+  <section id="chat" class="panneau chat carte" hidden aria-labelledby="chat-titre">
+    <header class="panneau-tete">
+      <span class="avatar" aria-hidden="true">🐼</span>
+      <div><h2 id="chat-titre" data-t="pandaNom"></h2><small data-t="pandaStatut"></small></div>
+      <button class="rond" id="chat-fermer" type="button" data-aria="fermer">✕</button>
+    </header>
+    <ol id="chat-fil" class="fil" aria-live="polite"></ol>
+    <div id="chat-suggestions" class="suggestions"></div>
+    <form id="chat-form" class="champ-chat">
+      <label class="sr-only" for="chat-input" data-t="champ"></label>
+      <input id="chat-input" autocomplete="off" data-ph="champ" />
+      <button type="submit" class="rond rond-orange" data-aria="envoyer">➤</button>
+    </form>
+    <small class="note" data-t="noteChat"></small>
+  </section>
+
+  <!-- Contact (toujours accessible) -->
+  <section id="contact" class="panneau contact carte" hidden aria-labelledby="contact-titre">
+    <header class="panneau-tete">
+      <div><h2 id="contact-titre" data-t="contactTitre"></h2><small data-t="contactSous"></small></div>
+      <button class="rond" id="contact-fermer" type="button" data-aria="fermer">✕</button>
+    </header>
+    <ul class="liens">
+      <li><span class="ico-l">✉</span><div><b data-t="email"></b><small>adresse@exemple.fr</small></div><button class="rond copier" data-copie="adresse@exemple.fr" type="button" data-aria="copier">⧉</button></li>
+      <li><span class="ico-l">in</span><div><b data-t="linkedin"></b><small>linkedin.com/in/…</small></div><a class="rond" href="#" aria-label="LinkedIn">↗</a></li>
+      <li><span class="ico-l">⌥</span><div><b data-t="github"></b><small>github.com/payssho</small></div><a class="rond" href="https://github.com/payssho" target="_blank" rel="noopener" aria-label="GitHub">↗</a></li>
+    </ul>
+    <button id="cv-btn" class="bouton bouton-primaire large" type="button"><span data-t="telechargerCV"></span> →</button>
+  </section>
+
+  <!-- Fiche projet / panneau d'info -->
+  <aside id="fiche" class="panneau fiche carte" hidden aria-labelledby="fiche-titre"></aside>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

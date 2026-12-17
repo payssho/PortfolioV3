@@ -19,7 +19,8 @@ const cache = new Map();
 export function loadGLB(file, onProgress) {
   if (!cache.has(file)) {
     cache.set(file, new Promise((resolve, reject) => {
-      loader.load(BASE + file, (gltf) => { toonify(gltf.scene); resolve(gltf); }, onProgress, reject);
+      const v = __EMPREINTES_MODELES__[file];
+      loader.load(BASE + file + (v ? '?v=' + v : ''), (gltf) => { toonify(gltf.scene); resolve(gltf); }, onProgress, reject);
     }));
   }
   return cache.get(file);

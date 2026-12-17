@@ -47,11 +47,14 @@ export const UNIVERS = {
     // le plafond blanc du rez-de-chaussée masquait la mezzanine : on l'enlève
     cacher: ['Plafond_RDC', 'Spots_Plafond'],
     sky: 0xa9d6f2,
+    // Depuis la rue, les vitrines sont transparentes : le rez-de-chaussée est posé dans la boutique de la ville
+    // (même repère que Boutique_Creatif dans accueil_batiments : position, échelle 1,2).
+    dansLaVille: { pos: V(23.18, 0, -15.36), echelle: 1.2 },
     fondInterieur: 0x3b2d25, // plafond retiré : on voit ce fond au-dessus des murs, pas le ciel
     vues: [
       // La façade se regarde depuis la vraie rue de la ville (monde City), pas dans un décor vide
       { id: 'facade', ville: true, pos: V(32.8, 4.5, 6), target: V(32.8, 5.5, -16) },
-      { id: 'boutique', pos: V(6.8, 2.3, -0.5), target: V(4.8, 0.7, -10) },
+      { id: 'boutique', pos: V(6.8, 2.3, -0.5), target: V(4.8, 0.7, -10), fov: 74 }, // grand-angle (façon « 0,5× »),
       { id: 'dj', pos: V(12.8, 1.9, -7.2), target: V(12.8, 1, -12.5) },
       { id: 'mezzanine', pos: V(5.6, 5.5, -8.4), target: V(12.5, 3.7, -12.4) },
       { id: 'atelier', pos: V(3.6, -1.9, -6.9), target: V(5.2, -2.8, -13) },
@@ -134,6 +137,7 @@ export class Interior {
     let done = 0;
     const gltfs = await Promise.all(this.cfg.files.map((f) => loadGLB(f).then((g) => { onProgress?.(++done / this.cfg.files.length); return g; })));
     for (const g of gltfs) this.scene.add(g.scene);
+    this.rdc = gltfs[0].scene;
     for (const nom of this.cfg.cacher || []) { const o = this.scene.getObjectByName(nom); if (o) o.visible = false; }
     this.scene.traverse((o) => {
       if (o.userData?.fade === 'vue_plan' && !(this.cfg.cacher || []).includes(o.name)) this.fades.push(o);
@@ -343,6 +347,12 @@ export class Interior {
     const monde = v.ville && this.villeMonde ? this.villeMonde : this;
     if (this.engine.world !== monde) { this.engine.setWorld(monde); instant = true; }
     if (v.ville) this.engine.camera.clearViewOffset();
+    this.placerDansLaVille(!!v.ville);
+    if (!v.ville) {
+      const cam = this.engine.camera, mobile = innerWidth < 760;
+      cam.fov = v.fov ? v.fov + (mobile ? 12 : 0) : (mobile ? 70 : 60);
+      cam.updateProjectionMatrix();
+    }
     // sur téléphone (écran étroit), on recule dans la rue pour voir toute la façade
     const pos = v.ville && innerWidth < 760 ? v.target.clone().add(v.pos.clone().sub(v.target).multiplyScalar(1.35)) : v.pos;
     for (const o of this.fades) o.visible = !v.plan;
@@ -372,8 +382,9 @@ export class Interior {
   }
 
   onEnter() {
-    this.engine.camera.fov = innerWidth < 760 ? 70 : 60;
-    this.engine.camera.updateProjectionMatrix();
+    const cam = this.engine.camera, mobile = innerWidth < 760, f = this.vue?.fov;
+    cam.fov = f ? f + (mobile ? 12 : 0) : (mobile ? 70 : 60);
+    cam.updateProjectionMatrix();
   }
 
   onLeave() {
@@ -389,6 +400,23 @@ export class Interior {
     let o = hit.object;
     while (o && !o.userData.action) o = o.parent;
     return o;
+  }
+
+  /** Façade vue de la rue : on prête le rez-de-chaussée à la ville, derrière les vitrines transparentes. */
+  placerDansLaVille(oui) {
+    const d = this.cfg.dansLaVille;
+    if (!d || !this.rdc || !this.villeMonde) return;
+    if (oui && this.rdc.parent !== this.villeMonde.scene) {
+      // légèrement réduit (0,4 %) pour que ses murs ne se confondent pas avec ceux de l'extérieur
+      const k = 0.996, c = new THREE.Vector3(8, 0, -7);
+      this.rdc.scale.setScalar(d.echelle * k);
+      this.rdc.position.copy(d.pos).addScaledVector(c, d.echelle * (1 - k));
+      this.villeMonde.scene.add(this.rdc);
+    } else if (!oui && this.rdc.parent !== this.scene) {
+      this.rdc.position.set(0, 0, 0);
+      this.rdc.scale.setScalar(1);
+      this.scene.add(this.rdc);
+    }
   }
 
   /** Lueur discrète et décalée d'un objet à l'autre sur tout ce qui est cliquable (sauf l'objet survolé). */

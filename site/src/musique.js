@@ -4,8 +4,8 @@
 // Le script Spotify n'est chargé qu'au premier clic sur les platines (rien n'est
 // envoyé à Spotify tant que le visiteur ne le demande pas).
 
-// Playlist PROVISOIRE : à remplacer par celle de Marius (lien « Partager » de Spotify).
-export const PLAYLIST_SPOTIFY = 'https://open.spotify.com/playlist/37i9dQZF1DWWQRwui0ExPn';
+// Playlist de Marius (lien « Partager » de Spotify, sans les paramètres de suivi).
+export const PLAYLIST_SPOTIFY = 'https://open.spotify.com/playlist/5Bzkvw91xntModAxKI16P3';
 
 const SCRIPT = 'https://open.spotify.com/embed/iframe-api/v1';
 

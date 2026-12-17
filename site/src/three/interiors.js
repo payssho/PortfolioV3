@@ -44,10 +44,13 @@ export const UNIVERS = {
   },
   creatif: {
     files: ['creatif_shop_ext.web.glb', 'creatif_shop_rdc.web.glb', 'creatif_shop_soussol.web.glb'],
+    // le plafond blanc du rez-de-chaussée masquait la mezzanine : on l'enlève
+    cacher: ['Plafond_RDC', 'Spots_Plafond'],
     sky: 0xa9d6f2,
+    fondInterieur: 0x3b2d25, // plafond retiré : on voit ce fond au-dessus des murs, pas le ciel
     vues: [
-      { id: 'facade', pos: V(8, 2.2, 15), target: V(8, 4, 0) },
-      { id: 'boutique', pos: V(8, 1.75, -0.7), target: V(8, 1.3, -9) },
+      { id: 'facade', pos: V(8, 2.2, 15), target: V(8, 4, 0), exterieur: true },
+      { id: 'boutique', pos: V(11.5, 2.2, -0.9), target: V(3, 0.9, -6.8) },
       { id: 'dj', pos: V(12.8, 1.9, -7.2), target: V(12.8, 1, -12.5) },
       { id: 'mezzanine', pos: V(5.6, 5.5, -8.4), target: V(12.5, 3.7, -12.4) },
       { id: 'atelier', pos: V(3.6, -1.9, -6.9), target: V(5.2, -2.8, -13) },
@@ -67,7 +70,7 @@ export const UNIVERS = {
       { role: 'profil_creatif', action: { type: 'info', id: 'profil-creatif' } },
       { role: 'collection', action: { type: 'projet', id: 'creatif-1' } },
       { role: 'piece_phare', action: { type: 'projet', id: 'creatif-2' } },
-      { role: 'dj_playlist', action: { type: 'info', id: 'playlist' } },
+      { role: 'dj_playlist', action: { type: 'playlist' } },
       { role: 'caisse_paiement', action: { type: 'contact' } },
       { role: 'article_panier', action: { type: 'projet', id: 'creatif-3' } },
       { role: 'coming_soon', action: { type: 'info', id: 'coming-soon' } },
@@ -128,8 +131,9 @@ export class Interior {
     let done = 0;
     const gltfs = await Promise.all(this.cfg.files.map((f) => loadGLB(f).then((g) => { onProgress?.(++done / this.cfg.files.length); return g; })));
     for (const g of gltfs) this.scene.add(g.scene);
+    for (const nom of this.cfg.cacher || []) { const o = this.scene.getObjectByName(nom); if (o) o.visible = false; }
     this.scene.traverse((o) => {
-      if (o.userData?.fade === 'vue_plan') this.fades.push(o);
+      if (o.userData?.fade === 'vue_plan' && !(this.cfg.cacher || []).includes(o.name)) this.fades.push(o);
       const rule = this.cfg.interactifs.find((r) => (r.role && o.userData?.role === r.role) || (r.match && o.name.startsWith(r.match)));
       if (rule && !o.parent?.userData?.action) {
         o.userData.action = rule.action;
@@ -341,23 +345,31 @@ export class Interior {
     if (!v) return;
     this.vue = v;
     for (const o of this.fades) o.visible = !v.plan;
-    if (this.ext) this.ext.visible = !v.plan;
+    // la façade (rotonde, portail…) traverse les murs : on ne l'affiche que depuis la rue
+    if (this.ext) this.ext.visible = !!v.exterieur;
+    if (this.cfg.fondInterieur) this.scene.background.set(v.exterieur || v.plan ? this.cfg.sky : this.cfg.fondInterieur);
     const c = this.engine.controls;
     c.enabled = true;
     c.enablePan = !!v.plan;
-    c.minDistance = v.plan ? 6 : 0.5;
-    c.maxDistance = v.plan ? 45 : v.pos.distanceTo(v.target) * 1.4;
-    c.maxPolarAngle = v.plan ? Math.PI * 0.45 : Math.PI * 0.62;
-    c.minPolarAngle = v.plan ? 0.15 : Math.PI * 0.25;
-    // On limite la rotation horizontale autour de l'axe de vue de départ
+    c.enableZoom = !!v.plan;
+    // Hors plan, on tourne la tête sur place (la caméra ne bouge pas, donc ne peut pas sortir du bâtiment)
+    c.rotateSpeed = v.plan ? 1 : -0.35;
+    const cible = v.plan ? v.target : v.pos.clone().add(v.target.clone().sub(v.pos).setLength(0.05));
+    c.minDistance = v.plan ? 14 : 0.05;
+    c.maxDistance = v.plan ? 45 : 0.05;
+    // On limite la rotation autour de l'axe de vue de départ : on peut regarder autour,
+    // sans finir le nez dans le sol, le plafond ou un mur.
     const dir = v.pos.clone().sub(v.target);
     const az = Math.atan2(dir.x, dir.z);
-    c.minAzimuthAngle = az - (v.plan ? 1.2 : 0.9);
-    c.maxAzimuthAngle = az + (v.plan ? 1.2 : 0.9);
+    const polar = Math.acos(THREE.MathUtils.clamp(dir.y / dir.length(), -1, 1));
+    if (v.plan) { c.minPolarAngle = 0.15; c.maxPolarAngle = Math.PI * 0.28; }
+    else { c.minPolarAngle = polar - 0.3; c.maxPolarAngle = polar + 0.3; }
+    c.minAzimuthAngle = az - (v.plan ? 1.2 : 0.75);
+    c.maxAzimuthAngle = az + (v.plan ? 1.2 : 0.75);
     this.majPanneaux();
     this.onChange?.();
-    if (instant) this.engine.jumpTo(v.pos, v.target);
-    else return this.engine.flyTo(v.pos, v.target, 1.3);
+    if (instant) this.engine.jumpTo(v.pos, cible);
+    else return this.engine.flyTo(v.pos, cible, 1.3);
   }
 
   onEnter() {

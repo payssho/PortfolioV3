@@ -40,6 +40,17 @@ export const TEXTS = {
     },
     galerie: { projet: 'Projet', vide: 'Aucun projet', ouvrir: 'Ouvrir le projet', filtre: 'Filtre', tous: 'Tous', precedent: 'Projet précédent', suivant: 'Projet suivant' },
     categories: { ia: 'IA & ML', data: 'Data', web: 'Web', erp: 'ERP', cloud: 'Cloud' },
+    lecteur: {
+      titre: 'Playlist du shop',
+      chargement: 'Chargement du lecteur Spotify…',
+      note: 'Titres complets si tu es connecté à Spotify, extraits de 30 s sinon.',
+      erreur: 'Le lecteur Spotify ne se charge pas (bloqueur de contenu ?).',
+      reduire: 'Réduire le lecteur',
+      agrandir: 'Agrandir le lecteur',
+      fermer: 'Arrêter la musique et fermer',
+      ecouter: 'Écouter la playlist',
+      pause: 'Mettre en pause',
+    },
     lienBientot: 'Lien bientôt disponible (placeholder).',
     tuto: {
       passer: 'Passer', suivant: 'Suivant', fin: "C'est parti !",
@@ -53,7 +64,7 @@ export const TEXTS = {
     },
     bienvenue: {
       dev: "Bienvenue dans l'immeuble ! Prends l'ascenseur pour l'open space : le PC lance une démo, l'écran long liste les projets.",
-      creatif: 'Bienvenue à la boutique ! Clique sur la porte pour entrer. Les escaliers mènent à la mezzanine et à l\u2019atelier du sous-sol.',
+      creatif: 'Bienvenue à la boutique ! Clique sur la porte pour entrer. Les escaliers mènent à la mezzanine et à l\u2019atelier, et les platines du DJ lancent la playlist.',
       ia: 'Salle de contrôle : fais passer les projets avec ◀ ▶, choisis un filtre, puis ouvre celui qui est dans le viseur.',
     },
   },
@@ -97,6 +108,17 @@ export const TEXTS = {
     },
     galerie: { projet: 'Project', vide: 'No project', ouvrir: 'Open project', filtre: 'Filter', tous: 'All', precedent: 'Previous project', suivant: 'Next project' },
     categories: { ia: 'AI & ML', data: 'Data', web: 'Web', erp: 'ERP', cloud: 'Cloud' },
+    lecteur: {
+      titre: 'Shop playlist',
+      chargement: 'Loading the Spotify player…',
+      note: 'Full tracks if you are logged in to Spotify, 30 s previews otherwise.',
+      erreur: 'The Spotify player did not load (content blocker?).',
+      reduire: 'Collapse the player',
+      agrandir: 'Expand the player',
+      fermer: 'Stop the music and close',
+      ecouter: 'Listen to the playlist',
+      pause: 'Pause',
+    },
     lienBientot: 'Link coming soon (placeholder).',
     tuto: {
       passer: 'Skip', suivant: 'Next', fin: "Let's go!",
@@ -110,7 +132,7 @@ export const TEXTS = {
     },
     bienvenue: {
       dev: 'Welcome to the building! Take the elevator to the open space: the PC runs a demo, the long screen lists the projects.',
-      creatif: 'Welcome to the shop! Click the door to go in. The stairs lead to the mezzanine and the basement workshop.',
+      creatif: 'Welcome to the shop! Click the door to go in. The stairs lead to the mezzanine and the basement workshop, and the DJ decks start the playlist.',
       ia: 'Control room: browse the projects with ◀ ▶, pick a filter, then open the one in the crosshair.',
     },
   },

@@ -132,6 +132,20 @@
     <button id="cv-btn" class="bouton bouton-primaire large" type="button"><span data-t="telechargerCV"></span> →</button>
   </section>
 
+  <!-- Lecteur Spotify de la boutique (platines du DJ) -->
+  <section id="lecteur" class="lecteur carte" hidden aria-labelledby="lecteur-titre">
+    <header class="lecteur-tete">
+      <span class="egaliseur" aria-hidden="true"><i></i><i></i><i></i></span>
+      <h2 id="lecteur-titre" data-t="lecteur.titre"></h2>
+      <button class="rond petit" id="lecteur-reduire" type="button" aria-expanded="true" aria-controls="lecteur-corps">–</button>
+      <button class="rond petit" id="lecteur-fermer" type="button" data-aria="lecteur.fermer">✕</button>
+    </header>
+    <div id="lecteur-corps" class="lecteur-corps">
+      <div id="lecteur-spotify"><p class="lecteur-attente" data-t="lecteur.chargement"></p></div>
+      <small class="note" data-t="lecteur.note"></small>
+    </div>
+  </section>
+
   <!-- Fiche projet / panneau d'info -->
   <aside id="fiche" class="panneau fiche carte" hidden aria-labelledby="fiche-titre"></aside>
 

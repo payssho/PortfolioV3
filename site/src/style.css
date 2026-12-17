@@ -260,3 +260,32 @@ body.mobile .bulle.tuto { max-width: 230px; }
 
 /* Message sans JavaScript */
 .sans-3d { position: fixed; inset: auto 16px 16px; z-index: 9999; margin: 0; padding: 12px 16px; background: #fff; border: 2px solid #1E2A33; border-radius: 12px; font: 600 16px/1.4 system-ui, sans-serif; color: #1E2A33; }
+
+/* ---------- lecteur Spotify (boutique) ---------- */
+.lecteur { position: fixed; z-index: 9; left: 24px; bottom: 24px; width: 340px; overflow: hidden; display: flex; flex-direction: column; }
+.lecteur[hidden] { display: none; }
+.lecteur-tete { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 12px; background: var(--orange); border-bottom: var(--trait); }
+.lecteur-tete h2 { flex: 1; margin: 0; font-family: var(--titre); font-weight: 600; font-size: 1rem; }
+.lecteur .rond.petit { width: 30px; height: 30px; font-size: .8rem; }
+.lecteur-corps { padding: 10px; display: grid; gap: 6px; background: var(--encre); }
+.lecteur-corps .note { color: var(--bois-clair); font-size: .72rem; line-height: 1.35; }
+#lecteur-spotify, .lecteur-corps iframe { display: block; width: 100%; border: 0; border-radius: 12px; min-height: 152px; }
+.lecteur-attente { margin: 0; display: grid; place-items: center; min-height: 152px; color: var(--creme); font-weight: 700; font-size: .85rem; text-align: center; padding: 0 12px; }
+.lecteur.reduit { width: auto; }
+.lecteur.reduit .lecteur-tete { border-bottom: 0; }
+.lecteur.reduit .lecteur-corps { display: none; }
+/* égaliseur : immobile en pause, danse pendant la lecture */
+.egaliseur { display: inline-flex; align-items: flex-end; gap: 2px; width: 16px; height: 14px; }
+.egaliseur i { flex: 1; height: 30%; background: var(--encre); border-radius: 1px; }
+.lecteur.joue .egaliseur i { animation: egal .9s ease-in-out infinite alternate; }
+.lecteur.joue .egaliseur i:nth-child(2) { animation-delay: -.3s; animation-duration: .7s; }
+.lecteur.joue .egaliseur i:nth-child(3) { animation-delay: -.6s; animation-duration: 1.1s; }
+@keyframes egal { from { height: 25%; } to { height: 100%; } }
+@media (max-width: 759px) {
+  .lecteur { left: 8px; right: 8px; bottom: 8px; width: auto; }
+  .lecteur.reduit { right: auto; }
+  #lecteur-spotify, .lecteur-corps iframe, .lecteur-attente { min-height: 80px; }
+  .lecteur-corps .note { display: none; }
+  body.fiche-ouverte .lecteur, body.chat-ouvert .lecteur { display: none; }
+  body:has(#lecteur:not([hidden]):not(.reduit)) .panda-zone { bottom: 150px; }
+}

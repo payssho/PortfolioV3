@@ -8,6 +8,7 @@ import { Interior, UNIVERS, CATEGORIES } from './three/interiors.js';
 import { Panda } from './three/panda.js';
 import { TEXTS, INFOS, PROJETS } from './i18n.js';
 import { repondre } from './chat.js';
+import { creerLecteur, lire, pause as pauseMusique, surChangement, musique } from './musique.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -47,6 +48,7 @@ function appliquerLangue() {
   else if (etat.mode === 'ville') direBulle(estMobile() ? T().pandaMobile : T().pandaAccueil, T().suggestions);
   else { construireVues(); majHudGalerie(); }
   for (const p of Object.values(etat.interieurs)) p.then((i) => i.majPanneaux());
+  if (typeof reduireLecteur === 'function') reduireLecteur($('#lecteur').classList.contains('reduit'));
 }
 $$('[data-lang]').forEach((b) => b.addEventListener('click', () => {
   etat.lang = b.dataset.lang; localStorage.setItem('lang', etat.lang); appliquerLangue();
@@ -190,6 +192,7 @@ async function retourVille() {
   if (etat.transition) return;
   etat.transition = true;
   fermerFiche();
+  fermerLecteur();
   await fondu(true);
   etat.mode = 'ville';
   document.body.dataset.mode = 'ville';
@@ -271,6 +274,7 @@ function libelleAction(o) {
     case 'projet': case 'ecran_projet': case 'ouvrir_cible': return fr ? 'Voir le projet' : 'View project';
     case 'liste': return fr ? 'Tous les projets' : 'All projects';
     case 'info': return INFOS[etat.lang][a.id]?.[0] ?? '…';
+    case 'playlist': return '♪ ' + (musique.joue ? T().lecteur.pause : T().lecteur.ecouter);
     case 'vue': return '→ ' + T().vues[a.id];
     case 'escalier': {
       const int = interieurCourant();
@@ -297,6 +301,7 @@ function agir(a, o, int) {
     case 'ouvrir_cible': { const c = int.ecranCible(); return c ? ouvrirProjet('ia-' + c.userData.projet) : toast(etat.lang === 'fr' ? 'Aucun écran dans le viseur' : 'No screen in the crosshair'); }
     case 'liste': return ouvrirListe(a.univers);
     case 'info': return ouvrirInfo(a.id);
+    case 'playlist': return platines();
     case 'vue': int.goTo(a.id); return majVues(a.id);
     case 'escalier': { const dest = int.vue?.id === a.vers ? a.retour : a.vers; int.goTo(dest); return majVues(dest); }
     case 'cv': return toast(T().cvBientot);
@@ -412,6 +417,41 @@ function fermerFiche() {
   $('#fiche').hidden = true;
   document.body.classList.remove('fiche-ouverte');
 }
+
+// ---------- lecteur Spotify (platines du DJ) ----------
+// Clic sur les platines : ouvre le lecteur et lance la musique ; si elle joue déjà, pause.
+// Les enceintes et le DJ ne bougent que pendant la lecture (voir anims.js).
+const hauteurLecteur = () => (estMobile() ? 80 : 152);
+async function platines() {
+  const l = $('#lecteur');
+  if (!l.hidden && musique.joue) { pauseMusique(); return; }
+  l.hidden = false;
+  reduireLecteur(false);
+  try {
+    await creerLecteur($('#lecteur-spotify'), hauteurLecteur());
+    lire();
+  } catch {
+    const att = $('#lecteur .lecteur-attente');
+    if (att) att.textContent = T().lecteur.erreur;
+  }
+}
+function reduireLecteur(force) {
+  const l = $('#lecteur');
+  const reduit = force ?? !l.classList.contains('reduit');
+  l.classList.toggle('reduit', reduit);
+  const b = $('#lecteur-reduire');
+  b.textContent = reduit ? '+' : '–';
+  b.setAttribute('aria-expanded', String(!reduit));
+  b.setAttribute('aria-label', reduit ? T().lecteur.agrandir : T().lecteur.reduire);
+}
+function fermerLecteur() {
+  pauseMusique();
+  $('#lecteur').hidden = true;
+}
+$('#lecteur-reduire').addEventListener('click', () => reduireLecteur());
+reduireLecteur(false);
+$('#lecteur-fermer').addEventListener('click', fermerLecteur);
+surChangement((joue) => { $('#lecteur').classList.toggle('joue', joue); $('#etiquette').hidden = true; });
 
 // ---------- contact ----------
 function basculerContact(force) {

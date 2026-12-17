@@ -80,6 +80,7 @@ export class City {
     if (w >= 760) cam.setViewOffset(w, h, 0, h * 0.13, w, h); // bandeau en bas, panda à droite
     else cam.setViewOffset(w, h, 0, h * 0.14, w, h);
     cam.fov = w < 760 ? 62 : 50;
+    cam.near = 0.5; cam.far = 2500; // ville vue de loin : plan proche reculé, moins de scintillement
     cam.updateProjectionMatrix();
   }
 

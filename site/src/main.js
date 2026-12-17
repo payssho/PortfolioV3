@@ -121,11 +121,12 @@ function setFocus(key, depuisScene = false) {
   if (depuisScene && key) $(`.carte-univers[data-univers="${key}"]`).focus({ preventScroll: true });
 }
 $$('.carte-univers').forEach((b) => {
-  b.addEventListener('mouseenter', () => setFocus(b.dataset.univers));
-  b.addEventListener('focus', () => setFocus(b.dataset.univers));
+  // pendant une entrée/sortie, le survol ne doit pas détourner la caméra
+  b.addEventListener('mouseenter', () => { if (!etat.transition) setFocus(b.dataset.univers); });
+  b.addEventListener('focus', () => { if (!etat.transition) setFocus(b.dataset.univers); });
   b.addEventListener('click', () => { finirTuto('tuto-univers', '#tuto-univers'); entrer(b.dataset.univers); });
 });
-$('#liste-univers').addEventListener('mouseleave', () => { if (!document.activeElement?.classList.contains('carte-univers')) setFocus(null); });
+$('#liste-univers').addEventListener('mouseleave', () => { if (!etat.transition && !document.activeElement?.classList.contains('carte-univers')) setFocus(null); });
 
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
@@ -171,6 +172,7 @@ async function entrer(key) {
   construireVues();
   $('#visite').hidden = false;
   if (key === 'ia') int.onChange = majHudGalerie;
+  if (key === 'creatif') { brancherTele(int); musiqueBoutique(); }
   majHudGalerie();
   panda.play('Salut', { once: true });
   panda.lookTowards(0);
@@ -220,6 +222,8 @@ async function retourVille() {
   $('#visite').hidden = true;
   $('#hud-galerie').hidden = true;
   $('#etiquette').hidden = true;
+  // si on revient depuis la façade, l'intérieur prêté à la ville retourne dans sa propre scène
+  for (const p of Object.values(etat.interieurs)) p.then((i) => i.placerDansLaVille(false));
   engine.setWorld(city);
   const key = etat.focus;
   const h = city.homeView();
@@ -475,12 +479,86 @@ function creerMural() {
   taille(); addEventListener('resize', taille);
   engine.updaters.add(() => {
     const int = engine.world;
-    obj.visible = etat.mode === 'creatif' && int instanceof Interior && int.vue?.id === 'dj' && !engine.flight;
+    obj.visible = etat.mode === 'creatif' && int instanceof Interior && int.vue?.id === 'dj' && !engine.flight && !$('#lecteur').hidden;
     css.render(scene, engine.camera);
   });
   mural = { obj, css, el: el.firstChild };
   return mural;
 }
+// Télé du DJ : toujours allumée, elle montre la playlist (titre, état, égaliseur) depuis toutes les vues.
+// En vue DJ sur ordinateur, le vrai lecteur Spotify vient se poser par-dessus.
+let tele = null;
+function brancherTele(int) {
+  if (tele) return;
+  // La dalle exportée de Blender est mal placée : on pose notre propre écran devant le cadre Ecran_DJ.
+  int.scene.traverse((o) => { if (/Ecran_DJ_Dalle/.test(o.name)) o.visible = false; });
+  const L = 1.8, H = 0.76;
+  const dalle = new THREE.Mesh(new THREE.PlaneGeometry(L, H));
+  dalle.position.set(MUR.pos.x, MUR.pos.y, -13.885);
+  int.scene.add(dalle);
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = Math.round(512 * H / L);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  dalle.material = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+  tele = { c, x: c.getContext('2d'), tex, dernier: -1, joue: null, lang: null };
+  engine.updaters.add((dt, t) => {
+    if (engine.world !== int) return;
+    // on ne redessine que si l'état change, ou ~12 fois par seconde quand l'égaliseur bouge
+    if (musique.joue === tele.joue && etat.lang === tele.lang && (!musique.joue || t - tele.dernier < 0.08)) return;
+    tele.joue = musique.joue; tele.lang = etat.lang; tele.dernier = t;
+    dessinerTele(t);
+  });
+  dessinerTele(0);
+  document.fonts?.ready.then(() => dessinerTele(0));
+}
+function dessinerTele(t) {
+  const { c, x } = tele, W = c.width, H = c.height;
+  const fond = x.createLinearGradient(0, 0, W, H);
+  fond.addColorStop(0, '#1b1626'); fond.addColorStop(1, '#3a1d2e');
+  x.fillStyle = fond; x.fillRect(0, 0, W, H);
+  // disque vinyle qui tourne pendant la lecture
+  const cx = H * 0.5, cy = H * 0.5, r = H * 0.36, a = musique.joue ? t * 2.2 : 0;
+  x.fillStyle = '#0c0c10'; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill();
+  x.strokeStyle = '#2b2b33'; x.lineWidth = 2;
+  for (const k of [0.82, 0.66, 0.5]) { x.beginPath(); x.arc(cx, cy, r * k, 0, 7); x.stroke(); }
+  x.fillStyle = '#ff5a5f'; x.beginPath(); x.arc(cx, cy, r * 0.3, 0, 7); x.fill();
+  x.fillStyle = '#fff3d6'; x.beginPath(); x.arc(cx + Math.cos(a) * r * 0.18, cy + Math.sin(a) * r * 0.18, r * 0.05, 0, 7); x.fill();
+  // texte
+  const L = T().lecteur, gx = H * 0.98;
+  x.fillStyle = '#fff3d6';
+  x.textBaseline = 'alphabetic';
+  const place = W - gx - 18;
+  let fs = Math.round(H * 0.2);
+  do { x.font = `700 ${fs}px "Fredoka Variable", system-ui, sans-serif`; fs -= 2; } while (x.measureText('♪ ' + L.tele).width > place && fs > 12);
+  x.fillText('♪ ' + L.tele, gx, H * 0.42);
+  x.font = `600 ${Math.round(Math.min(H * 0.13, fs * 0.75))}px "Nunito Variable", system-ui, sans-serif`;
+  x.fillStyle = musique.joue ? '#7be0b0' : '#ffcf6e';
+  x.fillText(musique.joue ? L.enLecture : L.cliquer + ' ▶', gx, H * 0.66);
+  // égaliseur
+  for (let i = 0; i < 14; i++) {
+    const h = musique.joue ? (0.25 + 0.75 * Math.abs(Math.sin(t * (3 + i * 0.7) + i * 1.3))) : 0.12;
+    x.fillStyle = i % 3 === 0 ? '#ff5a5f' : i % 3 === 1 ? '#ffcf6e' : '#7be0b0';
+    x.fillRect(gx + i * W * 0.032, H * 0.9 - h * H * 0.15, W * 0.022, h * H * 0.15);
+  }
+  tele.tex.needsUpdate = true;
+}
+
+// En entrant dans la boutique, la playlist démarre toute seule (le clic d'entrée autorise le son).
+// Si le navigateur bloque quand même la lecture, la télé invite à cliquer.
+function musiqueBoutique() {
+  const l = $('#lecteur');
+  l.hidden = false;
+  const auMur = !estMobile();
+  l.classList.toggle('mural', auMur);
+  if (!lecteurCree()) {
+    if (auMur) lancer((mural || creerMural()).el, MUR.px[1]);
+    else lancer($('#lecteur-spotify'), 80);
+  } else lire();
+  reduireLecteur(true);
+}
+
 async function platines() {
   const l = $('#lecteur');
   if (lecteurCree() && !l.hidden) { basculer(); return; }

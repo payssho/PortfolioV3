@@ -70,13 +70,9 @@ export const UNIVERS = {
     interactifs: [
       { match: 'Escalier_Mezzanine', action: { type: 'escalier', vers: 'mezzanine', retour: 'boutique' } },
       { match: 'Escalier_SousSol', action: { type: 'escalier', vers: 'atelier', retour: 'boutique' } },
-      { role: 'profil_creatif', action: { type: 'info', id: 'profil-creatif' } },
       { role: 'collection', action: { type: 'projet', id: 'creatif-1' } },
-      { role: 'piece_phare', action: { type: 'projet', id: 'creatif-2' } },
       { role: 'dj_playlist', action: { type: 'playlist' } },
-      { role: 'caisse_paiement', action: { type: 'contact' } },
       { role: 'article_panier', action: { type: 'projet', id: 'creatif-3' } },
-      { role: 'coming_soon', action: { type: 'info', id: 'coming-soon' } },
       { role: 'etape_atelier', action: { type: 'info', id: 'atelier' } },
       { role: 'machine_coudre', action: { type: 'info', id: 'atelier' } },
       { role: 'plans_patrons', action: { type: 'info', id: 'atelier' } },
@@ -383,6 +379,8 @@ export class Interior {
 
   onEnter() {
     const cam = this.engine.camera, mobile = innerWidth < 760, f = this.vue?.fov;
+    // intérieur : petite profondeur de champ = bonne précision du tampon de profondeur (pas de scintillement)
+    cam.near = 0.05; cam.far = 300;
     cam.fov = f ? f + (mobile ? 12 : 0) : (mobile ? 70 : 60);
     cam.updateProjectionMatrix();
   }
@@ -416,6 +414,27 @@ export class Interior {
       this.rdc.position.set(0, 0, 0);
       this.rdc.scale.setScalar(1);
       this.scene.add(this.rdc);
+    }
+    this.vitresInterieures(oui);
+  }
+
+  /** Vitres de la façade intérieure : transparentes vues de la rue, lumière du jour vues de l'intérieur
+   *  (l'intérieur n'a pas de rue derrière ses vitrines, on évite de voir le vide). */
+  vitresInterieures(dehors) {
+    if (!this.vitres) {
+      this.vitres = [];
+      this.rdc.traverse((o) => {
+        if (o.isMesh && o.material.name === 'M_Verre' && /Facade_Interieure/.test(o.name + (o.parent?.name || ''))) {
+          o.material = o.material.clone();
+          this.vitres.push(o.material);
+        }
+      });
+    }
+    for (const m of this.vitres) {
+      m.opacity = dehors ? 0.22 : 0.92;
+      m.color.set(dehors ? m.userData.baseColor : 0xfff0d2);
+      m.emissive.set(dehors ? 0x000000 : 0xffe3b0);
+      m.emissiveIntensity = dehors ? 1 : 0.55;
     }
   }
 

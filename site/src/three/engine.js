@@ -36,6 +36,7 @@ export function toonify(root) {
       side: m.side, transparent: m.transparent, opacity: m.opacity, depthWrite: !m.transparent,
       gradientMap: gradient,
     });
+    o.material.name = m.name;
     o.material.userData.baseEmissive = o.material.emissive.clone();
     o.material.userData.baseColor = o.material.color.clone();
   });
@@ -82,12 +83,15 @@ export class Engine {
   flyTo(pos, target, duration = 1.6) {
     const from = { pos: this.camera.position.clone(), target: this.controls.target.clone() };
     if (this.reducedMotion) duration = 0.001;
+    // un vol interrompu par un autre se termine quand même (sinon celui qui l'attendait resterait bloqué)
+    this.flight?.resolve();
     return new Promise((resolve) => {
       this.flight = { from, to: { pos: pos.clone(), target: target.clone() }, t: 0, duration, resolve };
     });
   }
 
   jumpTo(pos, target) {
+    this.flight?.resolve();
     this.flight = null;
     this.camera.position.copy(pos);
     this.controls.target.copy(target);
